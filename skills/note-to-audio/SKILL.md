@@ -40,8 +40,8 @@ When `mode` is `rewrite`, before drafting the spoken script:
 ### Step 0: Resolve Output Directory (Ask Once if Unspecified)
 Skip this step if the user already specified `output_path` or already selected an output folder earlier in the same session (reuse that folder with a fresh `YYYYMMDD-<topic-slug>.mp3` filename).
 
-Otherwise, check workspace facts first (source note's directory, existing `audio/` folder if any) and prepare concrete resolved options:
-- `(Recommended)` `<workspace>/audio/YYYYMMDD-<topic-slug>.mp3` — keeps audio grouped and easy to `.gitignore`
+Otherwise, inspect the workspace layout first (top-level directories, existing `audio/`/`media/`/`assets/` folders, `.gitignore`, and any repo conventions such as `AGENTS.md` or numbered PARA folders) and prepare concrete, structure-aware options:
+- `(Recommended)` Best-fitting folder for this project/vault (e.g., an existing audio/media/assets folder, a subfolder matching the repo's convention such as `<system_or_resources_dir>/audio/`, or `<workspace>/audio/` only when no stronger convention exists) + `/YYYYMMDD-<topic-slug>.mp3`
 - `<note_dir>/YYYYMMDD-<topic-slug>.mp3` (include only when `source` is a local file)
 - `tts-mcp` default `TTS_OUTPUT_DIR` (omit `output_path`)
 
