@@ -28,3 +28,4 @@ npx skills add pexijl/skills --skill git-commit -g -a claude-code cursor codex -
 | Skill | Description |
 | --- | --- |
 | [`git-commit`](./skills/git-commit/SKILL.md) | Inspect staged git changes, draft a spec-compliant commit message (repo convention first, fallback to Conventional Commits in Chinese) for user review, and commit only after explicit approval. |
+| [`note-to-audio`](./skills/note-to-audio/SKILL.md) | Rewrite Markdown notes or technical docs into spoken audio scripts (podcast/brief/lecture) and synthesize local MP3 audio (plus optional SRT subtitles) via `tts-mcp`. |
