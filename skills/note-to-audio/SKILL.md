@@ -26,7 +26,7 @@ Extract parameters from the user's request, falling back to these defaults:
 - `pitch` / `volume`: Default `"+0Hz"` / `"+0%"`; pass only when explicitly requested.
 - `provider`: Omit to use `TTS_PROVIDER` (`edge` by default); accepts `"edge"` | `"azure"` | `"qwen"` | `"auto"`.
 - `instruction`: Omit by default; pass a natural-language style or dialect prompt only when `provider` is `"qwen"`.
-- `output_path`: Pass through when specified; otherwise construct a clean `.mp3` path (e.g., sibling to the note or a relative filename `YYYYMMDD-<topic-slug>.mp3`, which `tts-mcp` resolves under `TTS_OUTPUT_DIR`).
+- `output_path`: Pass through when specified. If omitted and no output directory has been chosen yet in this session, ask once via Step 0 before writing files or calling `tts-mcp`.
 - `generate_subtitles`: `false` (set `true` when the user asks for `.srt` subtitles; supported by `edge` only).
 - `dry_run`: `false` (set `true` when the user asks to review the script before synthesis).
 
@@ -37,6 +37,22 @@ When `mode` is `rewrite`, before drafting the spoken script:
 - Read [references/style-presets.md](references/style-presets.md) when calibrating structure, target length, pacing, or `qwen` style instructions for `podcast`, `brief`, or `lecture`.
 
 ## 3. Workflow
+
+### Step 0: Resolve Output Directory (Ask Once if Unspecified)
+Skip this step if the user already specified `output_path` or already selected an output folder earlier in the same session (reuse that folder with a fresh `YYYYMMDD-<topic-slug>.mp3` filename).
+
+Otherwise, check workspace facts first (source note's directory, existing `audio/` folder if any) and prepare concrete resolved options:
+- `(Recommended)` `<workspace>/audio/YYYYMMDD-<topic-slug>.mp3` — keeps audio grouped and easy to `.gitignore`
+- `<note_dir>/YYYYMMDD-<topic-slug>.mp3` (include only when `source` is a local file)
+- `tts-mcp` default `TTS_OUTPUT_DIR` (omit `output_path`)
+
+Present the choice using a two-tier strategy and wait for the user's answer:
+1. **Interactive UI first**: When the client provides a multiple-choice question tool (e.g., `ask_question` or `AskUserQuestion`), use it to show the options above (rely on the UI's built-in "Other" for custom paths).
+2. **Markdown fallback**: When no interactive question tool is available, ask in plain text with a numbered list (including a "Custom path" item) and a `➡️` recommended default worded so `"yes"` accepts Option 1.
+
+Choosing an absolute path co-locates `.mp3`, `.script.txt`, and `.srt` in the same folder; choosing `TTS_OUTPUT_DIR` omits `output_path` (if a `.script.txt` is needed, write it to the system temp directory).
+
+**Completion criterion:** Output target is settled (concrete absolute `output_path` or explicit `TTS_OUTPUT_DIR` default).
 
 ### Fast-Path: Verbatim Read (`mode: verbatim`)
 When the user explicitly asks to read a local `.md`/`.txt` file as-is without rewriting:
