@@ -1,51 +1,51 @@
-# 听觉化改写规范（Rewriting Rules）
+# Spoken Rewriting Rules
 
-将面向视觉扫读的 Markdown 技术笔记转化为适合 TTS 线性朗读的纯文本口语稿。所有规则以正反例为准。
+Rules and Bad-vs-Good examples for converting visual Markdown technical notes into linear, TTS-ready spoken prose.
 
-## 1. 绝对输出约束
+## 1. Hard Output Rules
 
-- **只输出可被直接念出的纯文本**：禁止残留 `#`、`**`、`*`、`` ` ``、`>`、`---`、Markdown 链接 `[文字](url)`、HTML 标签。
-- **禁止舞台提示**：不要写 `（停顿两秒）`、`[轻笑]`、`【重点】`、`BGM 响起`，TTS 会把括号里的字原样念出来。停顿仅通过逗号、句号、破折号和段落空行控制。
-- **忠实于原文**：不编造原文没有的数据、基准测试或结论；遇到仅靠配图表达且无文字解释的地方，直接略过或一句话带过。
+- **Speakable plain text only:** Strip all `#`, `**`, `*`, `` ` ``, `>`, `---`, Markdown links `[label](url)`, and HTML tags.
+- **No stage directions:** Never emit `(pause 2s)`, `[laughs]`, `【重点】`, or `BGM`—TTS reads bracketed text literally. Control pacing solely through commas, periods, em-dashes, and blank lines between paragraphs.
+- **Strict factual fidelity:** Never invent numbers, benchmarks, or claims absent from the source. If a point relies purely on an undescribed image, skip it or mention the takeaway in one sentence.
 
-## 2. 常见元素的口语转译（Bad vs Good）
+## 2. Element Translation (Bad vs Good)
 
-### YAML Frontmatter、归档头与 Obsidian 语法
-- 剔除 `--- ... ---` Frontmatter、归档迁移说明（如 `> 2026-10-29 自 00-Inbox/ 整理归档`）、标签列表。
-- `[[双链]]` 或 `[[目标笔记|显示名]]` 只保留自然可读的显示名，融入句子。
-- Obsidian Callout（`> [!warning]` / `> [!tip]`）转为自然口语提示（“这里有个容易踩坑的地方”“顺便提一句”）。
+### YAML Frontmatter, Archive Logs & Obsidian Syntax
+- Drop `--- ... ---` frontmatter, archive banners (e.g., `> 2026-10-29 自 00-Inbox/ 整理归档`), and raw tag lists.
+- Flatten `[[wikilinks]]` and `[[target|alias]]` to natural inline text using the display alias.
+- Turn Obsidian callouts (`> [!warning]`, `> [!tip]`) into spoken cues ("Here is a common pitfall..." / "这里有个容易踩坑的地方...").
 
-### 视觉指代词
-- ❌ 错误：如下图的流程图所示，我们可以从上表看到两者的差异，具体实现见下方代码。
-- ✅ 正确：接下来我们按执行顺序拆一下流程，再把这两种方案的取舍对比一遍。
+### Visual Pointers
+- Bad: "As shown in the flowchart below, we can compare both options in the table above and check the code snippet."
+- Good: "Let's walk through the execution order step by step, then compare the trade-offs between the two approaches."
 
-### 对比表格
-- ❌ 错误：第一行对比维度是会话状态存放位置，传统 Session 是服务端内存或 Redis，无状态 JWT 是客户端令牌自包含；第二行水平扩展成本……
-- ✅ 正确：和传统的 Session 相比，JWT 最大的区别是把登录状态放在客户端令牌里，而不是服务端内存或 Redis。这样多节点扩容很轻松，每次校验也不用查数据库；但代价是令牌体积更大，而且很难像删 Session 那样立刻把人踢下线。
+### Comparison Tables
+- Bad: "Row one, dimension session state, traditional Session is server memory or Redis, stateless JWT is client self-contained token; row two, horizontal scaling..."
+- Good: "Compared with traditional Sessions, JWT moves login state from server memory or Redis into a self-contained client token. That makes multi-node scaling effortless and avoids database lookups per request, at the cost of larger tokens and losing instant server-side revocation."
 
-### 代码块与结构示意
-- ❌ 错误：代码是 `async def text_to_speech`，参数 `text` 冒号 `str` 竖线 `None` 等于 `None`……
-- ✅ 正确：这里定义了一个异步语音合成工具，支持直接传短文本，或者传本地文件路径来节省上下文，最后把生成的音频保存成 MP3。
-- ❌ 错误：完整的 JWT 是尖括号 Header 尖括号点尖括号 Payload 尖括号点尖括号 Signature 尖括号。
-- ✅ 正确：一个完整的 JWT 由三段字符串用英文句点拼起来，依次是头部、载荷和签名。
+### Code Blocks & Structural Schemas
+- Bad: "Define `async def text_to_speech`, parameter `text` colon `str` pipe `None` equals `None`..."
+- Good: "This defines an async synthesis tool that accepts either inline text or a local file path to save context, and writes the result to an MP3 file."
+- Bad: "A complete JWT is less-than Header greater-than dot less-than Payload greater-than dot less-than Signature greater-than."
+- Good: "A JWT joins three Base64URL strings with dots: header, payload, and signature."
 
-### Mermaid 流程图 / 架构图
-- ❌ 错误：节点 A 原数组指向节点 B 输入数组，箭头上写着旋转 3 次，B 指向 C 左段递增……
-- ✅ 正确：把一个严格升序的数组旋转几次后，整体会被拆成两段各自递增的子数组，中间只存在一个突然下降的断点，而断点右边紧挨着的第一个数就是最小值。
+### Mermaid Flowcharts & Architecture Diagrams
+- Bad: "Node A original array points to Node B input array with arrow rotate 3 times, B points to C left segment ascending..."
+- Good: "Rotating a strictly ascending array splits it into two ascending segments with a single drop point in between, and the element right after that drop is the minimum."
 
-### 数学公式、复杂度与数组示例
-- ❌ 错误：官方要求 O 括号 log n 括号时间复杂度，数据范围 1 小于等于 n 小于等于 5000，比较 nums 中括号 mid 中括号和 nums 中括号 right 中括号。
-- ✅ 正确：题目要求时间复杂度控制在对数级别，数据规模最大到五千。核心做法是拿中间元素和右边界元素做比较，就能判断断点落在哪一侧。
-- 数组或枚举示例无需全念，挑 1 个最具代表性的口语化说明（如“比如把 1 到 5 旋转成 3、4、5、1、2，断点就在 5 掉到 1 的地方”）。
+### Math, Complexity & Array Examples
+- Bad: "Requires O open-paren log n close-paren time, 1 less-than-or-equal n less-than-or-equal 5000, compare nums bracket mid bracket with nums bracket right bracket."
+- Good: "The problem requires logarithmic time for up to five thousand elements. Comparing the middle element against the right boundary tells you which half holds the drop point."
+- For lists of test cases, verbalize one representative example naturally instead of reading every array aloud.
 
-### 英文缩写、版本号与文件路径
-- 常见高频技术词保持自然中英混排（如 `API`、`JWT`、`Redis`、`HTTP`、`SQL`、`JSON`），避免冷门缩写连续堆砌；首次出现必要缩写时顺带点出中文含义。
-- 版本号：`v2.1.0` → “2点1版本” 或 “2点1点0版本”。
-- 路径与命令：`~/.config/app.yaml`、`src/utils/auth.ts` → 按用途称呼（“用户目录下的应用配置文件”“鉴权工具文件”），除非用户明确要求核对路径细节。
-- 符号连接词：`A / B` → “A 或者 B”；`A → B` → “从 A 到 B” 或 “进而得到 B”；`1 ~ n` → “一到 n”。
+### Acronyms, Versions & File Paths
+- Keep common spoken tech terms natural (`API`, `JWT`, `Redis`, `HTTP`, `SQL`, `JSON`), briefly glossing less common acronyms on first mention.
+- Versions: `v2.1.0` -> "version 2.1" / "2点1版本".
+- Paths & commands: `~/.config/app.yaml`, `src/utils/auth.ts` -> describe by role ("the user config file", "the auth utility") unless exact path spelling is requested.
+- Symbolic connectors: `A / B` -> "A or B"; `A -> B` -> "from A to B" / "which leads to B"; `1 ~ n` -> "one to n".
 
-## 3. 节奏与断句
+## 3. Rhythm & Pacing
 
-- **短句优先**：单句控制在 15~25 字左右，长定语拆成两个并列短句。
-- **显式路标**：每个核心模块前用一句自然过渡（“先看第一个核心问题”“说完原理，再看实际取舍”“最后花半分钟总结一下”）。
-- **分段留白**：模块之间保留空行，让 TTS 产生自然换气停顿。
+- **Short sentences:** Aim for 15-25 characters (Chinese) or 12-20 words (English) per sentence; split heavy clauses into two direct sentences.
+- **Explicit signposts:** Introduce each major section with a brief spoken transition ("First, let's look at why this matters", "Now for the trade-offs", "To wrap up").
+- **Paragraph breathing room:** Separate modules with a blank line so TTS inserts natural breath pauses.
