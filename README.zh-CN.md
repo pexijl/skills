@@ -1,0 +1,48 @@
+# pexijl/skills
+
+[English](README.md) | 简体中文
+
+个人可复用的 Agent Skills 集合。
+
+## 安装
+
+通过 [`skills`](https://github.com/vercel-labs/skills) 安装：
+
+```bash
+# 查看可用技能列表
+npx skills add pexijl/skills --list
+
+# 交互式安装（全局）
+npx skills add pexijl/skills -g
+
+# 安装指定技能（全局）
+npx skills add pexijl/skills --skill <skill-name> -g
+```
+
+安装到指定客户端（如 Claude Code、Cursor、Codex、Antigravity）：
+
+```bash
+npx skills add pexijl/skills --skill note-to-audio -g -a claude-code cursor codex antigravity -y
+```
+
+## 可用技能
+
+| 技能 | 前置依赖 | 说明 |
+| --- | --- | --- |
+| [`git-commit`](./skills/git-commit/SKILL.md) | `git` | 检查 Git 暂存区变更，按仓库约定（默认回退中文 Conventional Commits）起草提交信息供用户确认，仅在明确批准后提交。 |
+| [`note-to-audio`](./skills/note-to-audio/SKILL.md) | [`tts-mcp`](https://github.com/pexijl/tts-mcp) | 将 Markdown 笔记或技术文档改写为口语播报稿（支持 `podcast` / `brief` / `lecture` 及 `verbatim` 原文直读），并通过 `tts-mcp` 合成 MP3 音频及可选 SRT 字幕。 |
+
+### 前置配置
+
+- **`note-to-audio`** 需在 MCP 客户端中先接入 [`tts-mcp`](https://github.com/pexijl/tts-mcp)，例如：
+
+  ```bash
+  claude mcp add tts-mcp -- uvx --from git+https://github.com/pexijl/tts-mcp tts-mcp
+  ```
+
+## 使用示例
+
+- `git-commit`：`"/git-commit"` 或 *“帮我根据暂存区变更生成提交信息并提交”*
+- `note-to-audio`（播客风 + 字幕）：*“把 `./note.md` 改成播客版语音并生成 SRT 字幕”*
+- `note-to-audio`（原文直读快路径）：*“不用改写，直接把 `./note.md` 转成 MP3”*
+- `note-to-audio`（先预览稿件）：*“先把 `./note.md` 改写成精简播报稿给我看，先别合成”*
