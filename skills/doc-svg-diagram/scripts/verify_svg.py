@@ -4,19 +4,24 @@
 Checks (Errors):
   - UTF-8 / XML syntax validity, root <svg>, valid viewBox
   - Undefined url(#id) references
-  - <rect>, <circle>, <text> extending outside viewBox
+  - Elements extending outside viewBox: <rect>, <circle>, <ellipse>, <polygon>,
+    <polyline>, <path>, <line>, <text> (with stroke-width/2, text-anchor, and
+    nested <g transform="translate(tx, ty)"> offset propagation)
 
 Lint Checks (Warnings by default; promoted to Errors with --strict):
-  - Monospace font mixing
-  - Text crowding/overflow inside smallest enclosing non-canvas rect
-  - Straight connector <line> crossing the interior of an unrelated node <rect>
+  - Non-technical monospace font mixing (whitelists IP/port, 0x offsets, CLI flags, API paths)
+  - Text crowding/overflow inside smallest enclosing non-canvas rect (plus --measure-text getBBox())
+  - Connector crossing interior of unrelated node <rect> (Liang-Barsky across line/polyline/path M,L,H,V,Q,C,S,T,A,Z)
+  - Node-node significant overlap (ignores nesting and small-offset stack backplates)
+  - Connector-text collision (ignores labels on borderless knockout rects)
   - More than 2 distinct font sizes on <text>
   - More than 3 distinct saturated semantic fill colors in a single diagram
 
 Usage:
   python3 scripts/verify_svg.py path/to/diagram.svg
   python3 scripts/verify_svg.py path/to/diagram.svg --strict
-  python3 scripts/verify_svg.py path/to/diagram.svg --no-render
+  python3 scripts/verify_svg.py path/to/diagram.svg --no-render --measure-text
+  python3 scripts/verify_svg.py --check-tokens
   python3 scripts/verify_svg.py --cleanup /tmp/doc_svg_diagram_preview_xxx.png
 """
 
@@ -89,22 +94,37 @@ def estimate_text_width(text: str, font_size: float) -> float:
     return width
 
 
-PATH_TOKEN_RE = re.compile(r"[MmLlHhVvQqCcAaZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
+PATH_TOKEN_RE = re.compile(r"[MmLlHhVvQqCcSsTtAaZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
 POINTS_NUM_RE = re.compile(r"[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
+TRANSLATE_RE = re.compile(r"translate\(\s*([-+]?\d*\.?\d+)(?:[\s,]+([-+]?\d*\.?\d+))?\s*\)")
+TECH_LITERAL_RE = re.compile(
+    r"^(?:\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?|0x[0-9a-fA-F]+|--?[a-zA-Z0-9_-]+|/[a-zA-Z0-9._:/-]+)$"
+)
+
+
+def _parse_translate(transform: str | None) -> tuple[float, float]:
+    if not transform:
+        return 0.0, 0.0
+    dx, dy = 0.0, 0.0
+    for m in TRANSLATE_RE.finditer(transform):
+        dx += float(m.group(1))
+        dy += float(m.group(2)) if m.group(2) is not None else 0.0
+    return dx, dy
 
 
 def iter_visible(root: ET.Element):
-    """Yield elements excluding <defs> and <style> subtrees."""
-    stack = [root]
+    """Yield (element, tx, ty) excluding <defs>/<style> subtrees, propagating translate()."""
+    stack: list[tuple[ET.Element, float, float]] = [(root, 0.0, 0.0)]
     while stack:
-        el = stack.pop()
+        el, px, py = stack.pop()
         tag = local_tag(el.tag)
         if tag in ("defs", "style", "title", "desc"):
             continue
-        yield el
-        children = list(el)
-        for child in reversed(children):
-            stack.append(child)
+        dx, dy = _parse_translate(el.attrib.get("transform"))
+        tx, ty = px + dx, py + dy
+        yield el, tx, ty
+        for child in reversed(list(el)):
+            stack.append((child, tx, ty))
 
 
 def parse_points_attr(points_raw: str | None) -> list[tuple[float, float]]:
@@ -115,13 +135,15 @@ def parse_points_attr(points_raw: str | None) -> list[tuple[float, float]]:
 
 
 def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    """Parse SVG path d attribute into line segments (sampling Q and C curves)."""
+    """Parse SVG path d attribute into line segments (sampling Q, T, C, S curves)."""
     tokens = PATH_TOKEN_RE.findall(d or "")
     segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
     i = 0
     cmd = ""
+    prev_cmd = ""
     cx, cy = 0.0, 0.0
     sx, sy = 0.0, 0.0
+    last_cp: tuple[float, float] = (0.0, 0.0)
 
     def next_f() -> float:
         nonlocal i
@@ -148,6 +170,7 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                 else:
                     segs.append(((cx, cy), (nx, ny)))
                 cx, cy = nx, ny
+            prev_cmd = cmd
             cmd = "L" if cmd == "M" else "l"
         elif cmd in ("L", "l"):
             while has_num():
@@ -156,6 +179,7 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     nx, ny = cx + nx, cy + ny
                 segs.append(((cx, cy), (nx, ny)))
                 cx, cy = nx, ny
+            prev_cmd = cmd
         elif cmd in ("H", "h"):
             while has_num():
                 nx = next_f()
@@ -163,6 +187,7 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     nx += cx
                 segs.append(((cx, cy), (nx, cy)))
                 cx = nx
+            prev_cmd = cmd
         elif cmd in ("V", "v"):
             while has_num():
                 ny = next_f()
@@ -170,6 +195,7 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     ny += cy
                 segs.append(((cx, cy), (cx, ny)))
                 cy = ny
+            prev_cmd = cmd
         elif cmd in ("Q", "q"):
             while has_num():
                 x1, y1, x2, y2 = next_f(), next_f(), next_f(), next_f()
@@ -183,7 +209,29 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     py = mt * mt * cy + 2 * mt * t * y1 + t * t * y2
                     segs.append((prev, (px, py)))
                     prev = (px, py)
+                last_cp = (x1, y1)
                 cx, cy = x2, y2
+                prev_cmd = cmd
+        elif cmd in ("T", "t"):
+            while has_num():
+                x2, y2 = next_f(), next_f()
+                if cmd == "t":
+                    x2, y2 = cx + x2, cy + y2
+                if prev_cmd in ("Q", "q", "T", "t"):
+                    x1, y1 = 2 * cx - last_cp[0], 2 * cy - last_cp[1]
+                else:
+                    x1, y1 = cx, cy
+                prev = (cx, cy)
+                for step in range(1, 11):
+                    t = step / 10.0
+                    mt = 1.0 - t
+                    px = mt * mt * cx + 2 * mt * t * x1 + t * t * x2
+                    py = mt * mt * cy + 2 * mt * t * y1 + t * t * y2
+                    segs.append((prev, (px, py)))
+                    prev = (px, py)
+                last_cp = (x1, y1)
+                cx, cy = x2, y2
+                prev_cmd = cmd
         elif cmd in ("C", "c"):
             while has_num():
                 x1, y1, x2, y2, x3, y3 = next_f(), next_f(), next_f(), next_f(), next_f(), next_f()
@@ -199,7 +247,30 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     py = mt**3 * cy + 3 * mt**2 * t * y1 + 3 * mt * t**2 * y2 + t**3 * y3
                     segs.append((prev, (px, py)))
                     prev = (px, py)
+                last_cp = (x2, y2)
                 cx, cy = x3, y3
+                prev_cmd = cmd
+        elif cmd in ("S", "s"):
+            while has_num():
+                x2, y2, x3, y3 = next_f(), next_f(), next_f(), next_f()
+                if cmd == "s":
+                    x2, y2 = cx + x2, cy + y2
+                    x3, y3 = cx + x3, cy + y3
+                if prev_cmd in ("C", "c", "S", "s"):
+                    x1, y1 = 2 * cx - last_cp[0], 2 * cy - last_cp[1]
+                else:
+                    x1, y1 = cx, cy
+                prev = (cx, cy)
+                for step in range(1, 15):
+                    t = step / 14.0
+                    mt = 1.0 - t
+                    px = mt**3 * cx + 3 * mt**2 * t * x1 + 3 * mt * t**2 * x2 + t**3 * x3
+                    py = mt**3 * cy + 3 * mt**2 * t * y1 + 3 * mt * t**2 * y2 + t**3 * y3
+                    segs.append((prev, (px, py)))
+                    prev = (px, py)
+                last_cp = (x2, y2)
+                cx, cy = x3, y3
+                prev_cmd = cmd
         elif cmd in ("A", "a"):
             while has_num() and i + 6 < len(tokens):
                 _rx, _ry, _rot, _large, _sweep, nx, ny = (
@@ -209,10 +280,12 @@ def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, 
                     nx, ny = cx + nx, cy + ny
                 segs.append(((cx, cy), (nx, ny)))
                 cx, cy = nx, ny
+                prev_cmd = cmd
         elif cmd in ("Z", "z"):
             if abs(cx - sx) > 0.01 or abs(cy - sy) > 0.01:
                 segs.append(((cx, cy), (sx, sy)))
             cx, cy = sx, sy
+            prev_cmd = cmd
             cmd = ""
         else:
             i += 1
@@ -323,13 +396,16 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                         f"Undefined reference url(#{ref_id}) in <{local_tag(el)} {attr_name}=...>."
                     )
 
-    # 3. Check monospace font mixing
+    # 3. Check monospace font mixing (allow technical literals: IP/port, hex offsets, CLI flags, paths)
     for el in root.iter():
         ff = el.attrib.get("font-family", "")
         style = el.attrib.get("style", "")
         if MONO_FONT_RE.search(ff) or MONO_FONT_RE.search(style):
+            content = "".join(el.itertext()).strip()
+            if local_tag(el.tag) == "text" and content and TECH_LITERAL_RE.match(content):
+                continue
             warnings.append(
-                f"Monospace font detected on <{local_tag(el)}>; doc-svg-diagram enforces unified sans-serif typography."
+                f"Monospace font detected on <{local_tag(el)}> ('{content[:20]}'); allowed only for technical literals (IP/port, 0x offset, CLI flag, path)."
             )
             break
 
@@ -350,7 +426,7 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
         max_x, max_y = vx + vw + tol, vy + vh + tol
         min_x, min_y = vx - tol, vy - tol
 
-        for el in iter_visible(root):
+        for el, gx, gy in iter_visible(root):
             tag = local_tag(el.tag)
             fill = el.attrib.get("fill")
             sw = (parse_float(el.attrib.get("stroke-width")) or 0.0) / 2.0
@@ -358,8 +434,8 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 semantic_fills.add(fill.upper())  # type: ignore[union-attr]
 
             if tag == "rect":
-                x = parse_float(el.attrib.get("x")) or 0.0
-                y = parse_float(el.attrib.get("y")) or 0.0
+                x = (parse_float(el.attrib.get("x")) or 0.0) + gx
+                y = (parse_float(el.attrib.get("y")) or 0.0) + gy
                 w = parse_float(el.attrib.get("width"))
                 h = parse_float(el.attrib.get("height"))
                 if w is not None and h is not None and w > 0 and h > 0:
@@ -381,6 +457,7 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 cy = parse_float(el.attrib.get("cy"))
                 r = parse_float(el.attrib.get("r"))
                 if cx is not None and cy is not None and r is not None:
+                    cx, cy = cx + gx, cy + gy
                     if (cx - r - sw) < min_x or (cy - r - sw) < min_y or (cx + r + sw) > max_x or (cy + r + sw) > max_y:
                         errors.append(f"<circle cx={cx} cy={cy} r={r}> extends outside viewBox.")
             elif tag == "ellipse":
@@ -389,10 +466,11 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 rx_e = parse_float(el.attrib.get("rx"))
                 ry_e = parse_float(el.attrib.get("ry"))
                 if None not in (cx, cy, rx_e, ry_e):
+                    cx, cy = cx + gx, cy + gy  # type: ignore[operator]
                     if (cx - rx_e - sw) < min_x or (cy - ry_e - sw) < min_y or (cx + rx_e + sw) > max_x or (cy + ry_e + sw) > max_y:  # type: ignore[operator]
                         errors.append(f"<ellipse cx={cx} cy={cy} rx={rx_e} ry={ry_e}> extends outside viewBox.")
             elif tag in ("polygon", "polyline"):
-                pts = parse_points_attr(el.attrib.get("points"))
+                pts = [(px + gx, py + gy) for px, py in parse_points_attr(el.attrib.get("points"))]
                 if pts:
                     for px, py in pts:
                         if (px - sw) < min_x or (py - sw) < min_y or (px + sw) > max_x or (py + sw) > max_y:
@@ -404,7 +482,8 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                             connectors.append(("polyline", segs))
             elif tag == "path":
                 d = el.attrib.get("d", "")
-                segs = parse_path_segments(d)
+                raw_segs = parse_path_segments(d)
+                segs = [((ax + gx, ay + gy), (bx + gx, by + gy)) for (ax, ay), (bx, by) in raw_segs]
                 if segs:
                     for (ax, ay), (bx, by) in segs:
                         if (min(ax, bx) - sw) < min_x or (min(ay, by) - sw) < min_y or (max(ax, bx) + sw) > max_x or (max(ay, by) + sw) > max_y:
@@ -418,10 +497,11 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 x2 = parse_float(el.attrib.get("x2"))
                 y2 = parse_float(el.attrib.get("y2"))
                 if None not in (x1, y1, x2, y2):
-                    if (min(x1, x2) - sw) < min_x or (min(y1, y2) - sw) < min_y or (max(x1, x2) + sw) > max_x or (max(y1, y2) + sw) > max_y:  # type: ignore[type-var]
+                    x1, y1, x2, y2 = x1 + gx, y1 + gy, x2 + gx, y2 + gy  # type: ignore[operator]
+                    if (min(x1, x2) - sw) < min_x or (min(y1, y2) - sw) < min_y or (max(x1, x2) + sw) > max_x or (max(y1, y2) + sw) > max_y:
                         errors.append(f"<line ({x1},{y1})->({x2},{y2})> extends outside viewBox.")
                     if el.attrib.get("marker-end") or el.attrib.get("marker-start"):
-                        connectors.append(("line", [((x1, y1), (x2, y2))]))  # type: ignore[list-item]
+                        connectors.append(("line", [((x1, y1), (x2, y2))]))
             elif tag == "text":
                 tx = parse_float(el.attrib.get("x"))
                 ty = parse_float(el.attrib.get("y"))
@@ -429,6 +509,7 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 font_sizes.add(round(fs, 1))
                 content = "".join(el.itertext()).strip()
                 if tx is not None and ty is not None:
+                    tx, ty = tx + gx, ty + gy
                     est_w = estimate_text_width(content, fs) if content else 0.0
                     anchor = (el.attrib.get("text-anchor") or "start").strip().lower()
                     if anchor == "middle":
