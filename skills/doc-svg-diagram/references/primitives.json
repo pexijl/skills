@@ -1,0 +1,169 @@
+{
+  "schemaVersion": "1.0",
+  "variantAxes": {
+    "role": ["primary", "data", "decision", "danger", "neutral"],
+    "emphasis": ["muted", "normal", "strong"],
+    "size": ["S", "M"]
+  },
+  "tiers": [
+    { "id": "L0", "title": "L0 · 核心原子与文档级（9 项）", "desc": "默认必读 · 3×3 零孤儿格" },
+    { "id": "L1", "title": "L1 · 扩展组合与领域包（6 项）", "desc": "按需选用 · 3×2 零孤儿格" }
+  ],
+  "lineSemantics": {
+    "critical": "主路径（inkPrimary 实线，不撞 primary）",
+    "normal": "常规（strokeMuted 实线）",
+    "optional": "可选/异步（strokeMuted 虚线）",
+    "danger": "告警（danger 实线 + ! 标识）",
+    "boundary": "虚线边框仅表示：边界（Container）/ 外部（External）/ 可选"
+  },
+  "primitives": [
+    {
+      "id": "node",
+      "tier": "L0",
+      "name": "Node",
+      "subtitle": "含 pill(Metric)/stack",
+      "params": { "title": "string", "subtitle": "string?" },
+      "variants": {
+        "shape": ["rect", "pill", "diamond", "cylinder", "queue"],
+        "role": ["primary", "data", "decision", "danger", "neutral"],
+        "emphasis": ["muted", "normal", "strong"],
+        "external": "boolean",
+        "stack": "boolean"
+      },
+      "size": { "h": [44, 56], "padX": 12, "rx": 8 },
+      "anchors": {
+        "edges": ["top", "right", "bottom", "left"],
+        "slots": [0.25, 0.5, 0.75],
+        "diamond": "4 vertices",
+        "cylinder": "top/bottom ellipse + left/right mid",
+        "stack": "front card edges"
+      }
+    },
+    {
+      "id": "container",
+      "tier": "L0",
+      "name": "Container",
+      "subtitle": "虚线边界分组",
+      "params": { "label": "string", "w": "number", "h": "number" },
+      "size": { "rx": 8, "pad": 16 },
+      "anchors": { "edges": ["top", "right", "bottom", "left"], "slots": [0.25, 0.5, 0.75] }
+    },
+    {
+      "id": "badge",
+      "tier": "L0",
+      "name": "Badge",
+      "subtitle": "中性步骤圆标",
+      "params": { "num": "string", "role": "neutral" },
+      "size": { "r": 12 },
+      "anchors": ["center"]
+    },
+    {
+      "id": "arrow",
+      "tier": "L0",
+      "name": "Arrow",
+      "subtitle": "主/常/异步/告警+双向",
+      "params": { "variant": ["critical", "normal", "optional", "danger"], "bidirectional": "boolean" },
+      "size": { "primaryW": 2.0, "normalW": 1.5 },
+      "anchors": ["start", "end"]
+    },
+    {
+      "id": "elbow",
+      "tier": "L0",
+      "name": "Elbow",
+      "subtitle": "6px 圆角折线",
+      "params": { "points": "array", "variant": "string" },
+      "size": { "bendR": 6 },
+      "anchors": ["start", "end"]
+    },
+    {
+      "id": "edge-label",
+      "tier": "L0",
+      "name": "Edge Label",
+      "subtitle": "线上无框镂空",
+      "params": { "label": "string", "cx": "number", "cy": "number" },
+      "size": { "h": 18, "padX": 6 },
+      "anchors": ["center"]
+    },
+    {
+      "id": "callout",
+      "tier": "L0",
+      "name": "Callout",
+      "subtitle": "锚点引线说明",
+      "params": { "ax": "number", "ay": "number", "note": "string" },
+      "size": { "dotR": 2.5 },
+      "anchors": ["anchor"]
+    },
+    {
+      "id": "figure-frame",
+      "tier": "L0",
+      "name": "Figure Frame",
+      "subtitle": "标题/图注/来源/图例",
+      "params": { "title": "string", "caption": "string", "source": "string?", "legend": "array?" },
+      "size": { "rx": 8, "pad": 32 },
+      "anchors": []
+    },
+    {
+      "id": "note-box",
+      "tier": "L0",
+      "name": "Note / Tip",
+      "subtitle": "文档提示框",
+      "params": { "kind": ["note", "tip", "warning"], "text": "string" },
+      "size": { "rx": 6, "barW": 3 },
+      "anchors": []
+    },
+    {
+      "id": "status-pill",
+      "tier": "L1",
+      "name": "Status Pill",
+      "subtitle": "独立状态通道",
+      "params": { "label": "string", "status": ["ok", "warn", "error", "idle"] },
+      "size": { "h": 22, "rx": 11, "dotR": 3 },
+      "anchors": ["left", "right"]
+    },
+    {
+      "id": "self-loop",
+      "tier": "L1",
+      "name": "Self-loop",
+      "subtitle": "重试/回环箭头",
+      "params": { "label": "string?", "side": ["right", "top"] },
+      "size": { "bendR": 6 },
+      "anchors": ["slot-a", "slot-b"]
+    },
+    {
+      "id": "actor",
+      "tier": "L1",
+      "name": "Actor",
+      "subtitle": "时序头与生命线",
+      "params": { "label": "string", "role": "string" },
+      "size": { "h": 30, "rx": 6 },
+      "anchors": ["bottom", "lifeline"]
+    },
+    {
+      "id": "swimlane",
+      "tier": "L1",
+      "name": "Swimlane",
+      "subtitle": "水平泳道轨道",
+      "params": { "laneName": "string", "w": "number", "h": "number" },
+      "size": { "headerW": 32, "h": 44 },
+      "anchors": ["left", "right"]
+    },
+    {
+      "id": "timeline",
+      "tier": "L1",
+      "name": "Timeline",
+      "subtitle": "中性交替上下刻度",
+      "params": { "ticks": "array", "role": "neutral" },
+      "size": { "stem": 12, "dotR": 3.5 },
+      "anchors": []
+    },
+    {
+      "id": "byte-cell",
+      "tier": "L1",
+      "name": "Byte Cell",
+      "subtitle": "偏移 / 指针 / 填充",
+      "params": { "offset": "string", "field": "string", "role": "data" },
+      "size": { "h": 32, "w": 42 },
+      "anchors": { "edges": ["top", "right", "bottom", "left"], "slots": [0.5] }
+    }
+  ]
+}

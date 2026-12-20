@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0",
+  "themes": {
+    "light": {
+      "label": "Light",
+      "bw": 0.5,
+      "canvasBg": "#FFFFFF",
+      "canvasBorder": "#D4D4D4",
+      "cardFill": "#FFFFFF",
+      "cardBorder": "#CCCCCC",
+      "inkPrimary": "#1A1A1A",
+      "inkSecondary": "#515151",
+      "strokeMuted": "#767676",
+      "specAccent": "#0284C7",
+      "roles": {
+        "primary": {
+          "label": "主服务 primary",
+          "fill": "#E1F5EE",
+          "stroke": "#0F6E56",
+          "text": "#085041",
+          "muted": { "fill": "#F2FAF7", "stroke": "#3C8A75", "text": "#1D5E4E" },
+          "strong": { "fill": "#CFECE2", "stroke": "#0B5744", "text": "#053B30" }
+        },
+        "data": {
+          "label": "数据 data",
+          "fill": "#EEEDFE",
+          "stroke": "#534AB7",
+          "text": "#3C3489",
+          "muted": { "fill": "#F6F5FF", "stroke": "#6E67C2", "text": "#473F91" },
+          "strong": { "fill": "#E0DEFD", "stroke": "#3E3699", "text": "#2B2568" }
+        },
+        "decision": {
+          "label": "决策 decision",
+          "fill": "#FAEEDA",
+          "stroke": "#854F0B",
+          "text": "#633806",
+          "muted": { "fill": "#FCF6EC", "stroke": "#946421", "text": "#6B410B" },
+          "strong": { "fill": "#F5E0BE", "stroke": "#6E4007", "text": "#4A2903" }
+        },
+        "danger": {
+          "label": "告警 danger",
+          "fill": "#FDECEB",
+          "stroke": "#B42318",
+          "text": "#7A271A",
+          "muted": { "fill": "#FEF5F4", "stroke": "#C0483E", "text": "#8A2C1E" },
+          "strong": { "fill": "#FBD6D4", "stroke": "#911B12", "text": "#5E1C12" }
+        },
+        "neutral": {
+          "label": "常规 neutral",
+          "fill": "#EFEFEF",
+          "stroke": "#5E5E5E",
+          "text": "#3A3A3A",
+          "muted": { "fill": "#F7F7F7", "stroke": "#767676", "text": "#525252" },
+          "strong": { "fill": "#E2E2E2", "stroke": "#444444", "text": "#1F1F1F" }
+        }
+      },
+      "status": {
+        "ok": { "dot": "#15803D", "label": "Running" },
+        "warn": { "dot": "#B45309", "label": "Degraded" },
+        "error": { "dot": "#B91C1C", "label": "Failed" },
+        "idle": { "dot": "#737373", "label": "Idle" }
+      }
+    },
+    "dark": {
+      "label": "Dark",
+      "bw": 0.75,
+      "canvasBg": "#141414",
+      "canvasBorder": "#333333",
+      "cardFill": "#1E1E1E",
+      "cardBorder": "#3D3D3D",
+      "inkPrimary": "#F2F2F2",
+      "inkSecondary": "#B5B5B5",
+      "strokeMuted": "#8C8C8C",
+      "specAccent": "#38BDF8",
+      "roles": {
+        "primary": {
+          "label": "主服务 primary",
+          "fill": "#16332A",
+          "stroke": "#3DA586",
+          "text": "#A7E3CE",
+          "muted": { "fill": "#142620", "stroke": "#358C72", "text": "#8FD1BA" },
+          "strong": { "fill": "#1C4538", "stroke": "#58C7A5", "text": "#C9F3E4" }
+        },
+        "data": {
+          "label": "数据 data",
+          "fill": "#23213D",
+          "stroke": "#837CE0",
+          "text": "#CECBFA",
+          "muted": { "fill": "#1D1B30", "stroke": "#7068CC", "text": "#B9B5ED" },
+          "strong": { "fill": "#2F2C52", "stroke": "#9D96F2", "text": "#E3E1FD" }
+        },
+        "decision": {
+          "label": "决策 decision",
+          "fill": "#332815",
+          "stroke": "#C7933E",
+          "text": "#F5DCB0",
+          "muted": { "fill": "#261E11", "stroke": "#AD7E32", "text": "#E6C792" },
+          "strong": { "fill": "#423319", "stroke": "#E0AC54", "text": "#FAE8C8" }
+        },
+        "danger": {
+          "label": "告警 danger",
+          "fill": "#3B1D1B",
+          "stroke": "#E06C65",
+          "text": "#F7C6C3",
+          "muted": { "fill": "#2B1615", "stroke": "#C95A53", "text": "#EBAFA9" },
+          "strong": { "fill": "#4D2320", "stroke": "#F28780", "text": "#FCDAD8" }
+        },
+        "neutral": {
+          "label": "常规 neutral",
+          "fill": "#2B2B2B",
+          "stroke": "#808080",
+          "text": "#D4D4D4",
+          "muted": { "fill": "#232323", "stroke": "#737373", "text": "#BCBCBC" },
+          "strong": { "fill": "#363636", "stroke": "#9E9E9E", "text": "#EBEBEB" }
+        }
+      },
+      "status": {
+        "ok": { "dot": "#4ADE80", "label": "Running" },
+        "warn": { "dot": "#FBBF24", "label": "Degraded" },
+        "error": { "dot": "#F87171", "label": "Failed" },
+        "idle": { "dot": "#A3A3A3", "label": "Idle" }
+      }
+    }
+  }
+}
