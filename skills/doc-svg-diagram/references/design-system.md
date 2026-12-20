@@ -10,9 +10,9 @@ Always assign colors by **semantic role** so themes (`light`, `dark`, future blu
 | :--- | :--- | :--- | :--- |
 | `primary` | `#E1F5EE` / `#0F6E56` / `#085041` | `#16332A` / `#3DA586` / `#A7E3CE` | Services, queues, healthy states, KPI gains |
 | `data` | `#EEEDFE` / `#534AB7` / `#3C3489` | `#23213D` / `#837CE0` / `#CECBFA` | Data stores, API/dual-line modules, pointers, replicas |
-| `decision` | `#FAEEDA` / `#854F0B` / `#633806` | `#332815` / `#C7933E` / `#F5DCB0` | Decisions, timeline milestones |
+| `decision` | `#FAEEDA` / `#854F0B` / `#633806` | `#332815` / `#C7933E` / `#F5DCB0` | Decisions |
 | `danger` | `#FDECEB` / `#B42318` / `#7A271A` | `#3B1D1B` / `#E06C65` / `#F7C6C3` | Errors, alerts, failed states, circuit breakers |
-| `neutral` | `#EFEFEF` / `#5E5E5E` / `#444444` | `#2B2B2B` / `#7A7A7A` / `#D4D4D4` | Step badges, generic steps, swimlane headers, sub-modules |
+| `neutral` | `#EFEFEF` / `#5E5E5E` / `#3A3A3A` | `#2B2B2B` / `#808080` / `#D4D4D4` | Step badges, generic steps, timeline milestones, swimlane headers, sub-modules |
 
 - **Cap semantic fills at ≤ 3 active roles per diagram** (calibration sheets intentionally display all 5).
 - **Avoid color collisions**:
@@ -56,7 +56,7 @@ Before sizing any box, verify: `estimated_width + 2 * padX <= box_width`.
 
 | Font Size | CJK / Full-width (`1.0×`) | Latin / Digit (`0.58×`) | Space (`0.32×`) | Min Horizontal Pad |
 | :--- | :--- | :--- | :--- | :--- |
-| `14px` | `14.0px` / char | `8.1px` / char | `4.5px` | `14px` each side (`28px` total) |
+| `14px` | `14.0px` / char | `8.1px` / char | `4.5px` | `12px` each side (`24px` total) |
 | `12px` | `12.0px` / char | `7.0px` / char | `3.8px` | `12px` each side (`24px` total) |
 
 ## 5. Anchors & Routing Rule

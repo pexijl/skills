@@ -40,7 +40,7 @@ Before writing SVG code, read the user's request or referenced note/code and dis
 - **图型 (Archetype)**: Chosen archetype from `references/archetypes.md`.
 - **主题 (Theme)**: `light` (default) or `dark`, plus semantic roles (`primary` / `data` / `decision` / `danger` / `neutral`, max 3 active roles per diagram).
 - **核心节点 (Nodes)**: Grouped list of key components and containers.
-- **视觉重点 (Focal Point)**: The primary component, step badge, or critical path highlighted with Amber/Mint contrast.
+- **视觉重点 (Focal Point)**: The primary component, step badge, or critical path highlighted with `decision` / `primary` role contrast.
 - **落盘路径 (Output)**: Target `.svg` path (default `./assets/<slug>.svg`).
 
 ### Step 2: Load Design Rules, Primitives, and Archetype Recipe
@@ -56,8 +56,8 @@ Read the reference files before drafting SVG coordinates so tokens, geometry, an
 
 Generate a self-contained, standards-compliant SVG 1.1 file and save it to the target path (creating `./assets/` if it does not exist). Enforce these craft rules:
 
-- **Soft semantic palette**: Keep backgrounds crisp white (`#FFFFFF`) or charcoal (`#1E1E1E` dark), and assign Mint / Iris / Amber / Coral / Neutral tints purposefully by category (pair with a compact `legend-swatch` key when 2+ categories appear).
-- **Crisp hairline craft**: Use `0.5px` strokes (`0.75px` in dark mode) for cards and nodes, `1px` dashed (`5 4`) for containers, `1.5px`–`1.75px` for connectors (`#arrow` / `#arrow-primary` / `#arrow-alert` with `6px` `Q` rounded elbows), and `0.5px` dashed (`4 3`) for callout leader lines.
+- **Soft semantic palette**: Keep backgrounds crisp white (`#FFFFFF`) or charcoal (`#1E1E1E` dark), and assign `primary` / `data` / `decision` / `danger` / `neutral` role tints purposefully by category (pair with a compact `legend-swatch` key when 2+ categories appear).
+- **Crisp hairline craft**: Use `0.5px` strokes (`0.75px` in dark mode) for cards and nodes, `1px` dashed (`5 4`) for containers, `1.5px`–`1.75px` for connectors (`#arrow` / `#arrow-primary` / `#arrow-danger` with `6px` `Q` rounded elbows; dashed lines are **only** for boundary/external/optional, alerts are solid `danger`), and `0.5px` dashed (`4 3`) for callout leader lines.
 - **Unified typography**: Use the single offline sans-serif stack from `references/design-system.md` across all Chinese and English text (`monospace` is allowed only for whitelisted technical literals such as IP/port, `0x` offsets, CLI flags, and API paths).
 - **Standalone canvas**: Always draw the outer rounded canvas (`rx="8"`) so the SVG remains legible in both light and dark local Markdown themes (omit only if the user explicitly requests a transparent background).
 - **Editable metadata comment**: Add a brief top XML comment summarizing nodes, edges, categories, and theme so future edits do not require reverse-engineering coordinates.
@@ -87,7 +87,7 @@ python3 scripts/verify_svg.py <path/to/diagram.svg>
 
 ## Gotchas
 
-- **CJK width underestimation**: Chinese characters measure roughly `1.0 * fontSize` while Latin characters measure `0.58 * fontSize`. Always size containers using the formula in `references/design-system.md` with at least `14px` horizontal padding on each side.
+- **CJK width underestimation**: Chinese characters measure roughly `1.0 * fontSize` while Latin characters measure `0.58 * fontSize`. Always size containers using the formula in `references/design-system.md` with at least `12px` horizontal padding on each side (`padX: 12` in `tokens.json`).
 - **Vertical centering**: Use `dominant-baseline="central"` inside rounded boxes, circles, and legend swatch labels so Chinese and English share exact midline alignment.
 - **Missing renderer fallback**: If no local browser (`msedge`/`chrome`/`chromium`), `resvg`, or `cairosvg` is available, `verify_svg.py` still completes static validation and reports `RENDER_SKIPPED`. Inform the user briefly and rely on strict static checks.
 - **Dual-theme transparent SVG trap**: `@media (prefers-color-scheme: dark)` follows the OS theme rather than the viewer's page background, so transparent SVGs can render white text on a white page when OS is dark. Default to opaque rounded-canvas `light`/`dark` static files; use transparent `prefers-color-scheme` only when explicitly requested.

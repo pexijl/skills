@@ -54,8 +54,36 @@ MONO_OK_SVG = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 MONO_WARN_SVG = """<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100" width="300" height="100">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" width="300" height="120">
   <text x="20" y="40" font-size="12" font-family="Consolas, monospace" fill="#1A1A1A">普通中文说明</text>
+  <text x="20" y="80" font-size="12" font-family="Consolas, monospace" fill="#1A1A1A">另一段说明</text>
+</svg>
+"""
+
+ROLE_DEDUP_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120">
+  <rect x="20" y="20" width="80" height="44" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5" />
+  <rect x="28" y="28" width="2" height="28" fill="#0F6E56" />
+  <rect x="33" y="28" width="2" height="28" fill="#0F6E56" fill-opacity="0.6" />
+  <rect x="38" y="28" width="2" height="28" fill="#0F6E56" fill-opacity="0.3" />
+  <rect x="120" y="20" width="80" height="44" rx="8" fill="#F2FAF7" stroke="#3C8A75" stroke-width="0.5" />
+  <rect x="220" y="20" width="80" height="44" rx="8" fill="#CFECE2" stroke="#0B5744" stroke-width="1.5" />
+  <rect x="320" y="20" width="80" height="44" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5" />
+  <circle cx="30" cy="90" r="3" fill="#15803D" />
+  <circle cx="50" cy="90" r="3" fill="#B45309" />
+  <circle cx="70" cy="90" r="3" fill="#B91C1C" />
+</svg>
+"""
+
+POLYGON_CROSS_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 140" width="360" height="140">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1A1A1A" />
+    </marker>
+  </defs>
+  <polygon points="180,30 230,70 180,110 130,70" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5" />
+  <line x1="20" y1="70" x2="340" y2="70" stroke="#1A1A1A" stroke-width="1.5" marker-end="url(#arr)" />
 </svg>
 """
 
@@ -116,10 +144,11 @@ def main() -> int:
         mo_warn = Path(tmp) / "mono_warn.svg"
         mo_warn.write_text(MONO_WARN_SVG, encoding="utf-8")
         _, w_warn, _ = verify_svg.validate_svg(mo_warn)
-        if any("Monospace font" in w for w in w_warn):
-            print("PASS: monospace/non-technical warns")
+        mono_warns = [w for w in w_warn if "Monospace font" in w]
+        if len(mono_warns) == 2:
+            print("PASS: monospace/non-technical warns for all violations")
         else:
-            failures.append(f"FAILED monospace/non-technical: warnings={w_warn}")
+            failures.append(f"FAILED monospace/non-technical (expected 2): warnings={w_warn}")
 
         # 5. Valid node-to-node connector must produce zero errors/warnings
         vc = Path(tmp) / "valid_conn.svg"
@@ -129,6 +158,42 @@ def main() -> int:
             print("PASS: valid/normal node connector has zero false positives")
         else:
             failures.append(f"FAILED valid/normal connector: errors={e_vc}, warnings={w_vc}")
+
+        # 6. Semantic role dedup + status dot exclusion
+        rd = Path(tmp) / "role_dedup.svg"
+        rd.write_text(ROLE_DEDUP_SVG, encoding="utf-8")
+        e_rd, w_rd, _ = verify_svg.validate_svg(rd)
+        if not e_rd and not w_rd:
+            print("PASS: semantic_fills groups role variants and ignores status dots")
+        else:
+            failures.append(f"FAILED role_dedup: errors={e_rd}, warnings={w_rd}")
+
+        # 7. Polygon (diamond) connector crossing detection
+        pc = Path(tmp) / "poly_cross.svg"
+        pc.write_text(POLYGON_CROSS_SVG, encoding="utf-8")
+        _, w_pc, _ = verify_svg.validate_svg(pc)
+        if any("crosses interior of rect" in w for w in w_pc):
+            print("PASS: negative/polygon diamond crossing")
+        else:
+            failures.append(f"FAILED negative/polygon diamond crossing: warnings={w_pc}")
+
+    # 8. Template & doc consistency checks
+    import re
+    legacy_tokens = ("{{mint", "{{iris", "{{amber", "{{coral", "{{gray", "#arrow-alert")
+    for doc_name in ("primitives-core.md", "primitives-ext.md"):
+        doc_text = (ROOT / "references" / doc_name).read_text(encoding="utf-8")
+        found_legacy = [tok for tok in legacy_tokens if tok in doc_text]
+        bad_fs = [m for m in re.findall(r'font-size="([^"]+)"', doc_text) if m not in ("14", "12")]
+        if found_legacy or bad_fs:
+            failures.append(f"Doc drift in {doc_name}: legacy={found_legacy}, bad_font_sizes={bad_fs}")
+        else:
+            print(f"PASS: doc-consistency/{doc_name}")
+
+    ds_text = (ROOT / "references" / "design-system.md").read_text(encoding="utf-8")
+    if "| `neutral` |" in ds_text and ("#444444" in ds_text or "#7A7A7A" in ds_text):
+        failures.append("Doc drift in design-system.md: stale neutral hex values found")
+    else:
+        print("PASS: doc-consistency/design-system.md")
 
     if failures:
         print("\nFAILURES:")

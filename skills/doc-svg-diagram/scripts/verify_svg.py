@@ -340,6 +340,27 @@ def rects_overlap_significantly(
     return ox > 3.0 and oy > 3.0
 
 
+def _load_hex_to_role(themes_path: Path | None = None) -> dict[str, str]:
+    """Build uppercase #RRGGBB -> semantic role map from themes.json."""
+    mapping: dict[str, str] = {}
+    path = themes_path or (Path(__file__).resolve().parent.parent / "references" / "themes.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for theme in data.get("themes", {}).values():
+            for rname, role in theme.get("roles", {}).items():
+                if rname == "neutral":
+                    continue
+                for emp in ("muted", "normal", "strong"):
+                    spec = role if emp == "normal" else role.get(emp, {})
+                    for key in ("fill", "stroke"):
+                        val = spec.get(key)
+                        if val:
+                            mapping[val.upper()] = rname
+    except Exception:
+        pass
+    return mapping
+
+
 def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, float, float, float] | None]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -407,12 +428,12 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
             warnings.append(
                 f"Monospace font detected on <{local_tag(el)}> ('{content[:20]}'); allowed only for technical literals (IP/port, 0x offset, CLI flag, path)."
             )
-            break
 
     # 4. Bounds check, text-width check, font-size tier check, semantic color count, path/arrow-node & node-node checks
     rects: list[tuple[float, float, float, float]] = []
     node_rects: list[tuple[float, float, float, float]] = []
     font_sizes: set[float] = set()
+    hex_to_role = _load_hex_to_role()
     semantic_fills: set[str] = set()
     # Store list of polylines (list of segments) so endpoints of the whole connector can be checked cleanly
     connectors: list[tuple[str, list[tuple[tuple[float, float], tuple[float, float]]]]] = []
@@ -431,7 +452,10 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
             fill = el.attrib.get("fill")
             sw = (parse_float(el.attrib.get("stroke-width")) or 0.0) / 2.0
             if tag in ("rect", "circle", "ellipse", "polygon") and is_saturated_hex(fill):
-                semantic_fills.add(fill.upper())  # type: ignore[union-attr]
+                is_status_dot = tag == "circle" and (parse_float(el.attrib.get("r")) or 0.0) <= 6.0
+                if not is_status_dot:
+                    hex_upper = fill.upper()  # type: ignore[union-attr]
+                    semantic_fills.add(hex_to_role.get(hex_upper, hex_upper))
 
             if tag == "rect":
                 x = (parse_float(el.attrib.get("x")) or 0.0) + gx
@@ -480,6 +504,14 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                         segs = [(pts[k], pts[k + 1]) for k in range(len(pts) - 1)]
                         if segs:
                             connectors.append(("polyline", segs))
+                    elif tag == "polygon":
+                        xs_p = [p[0] for p in pts]
+                        ys_p = [p[1] for p in pts]
+                        pw, ph = max(xs_p) - min(xs_p), max(ys_p) - min(ys_p)
+                        has_stroke = (el.attrib.get("stroke") or "none").lower() != "none"
+                        is_dashed = bool(el.attrib.get("stroke-dasharray"))
+                        if (fill or "").lower() != "none" and has_stroke and not is_dashed and pw >= 24 and ph >= 18:
+                            node_rects.append((min(xs_p), min(ys_p), pw, ph))
             elif tag == "path":
                 d = el.attrib.get("d", "")
                 raw_segs = parse_path_segments(d)
@@ -585,10 +617,10 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 f"Detected {len(font_sizes)} distinct font sizes ({sorted(font_sizes)}); recommended cap is 2 tiers (14px / 12px)."
             )
 
-        # 7. Semantic color cap check (<= 3 distinct saturated fills per diagram)
+        # 7. Semantic role cap check (<= 3 distinct semantic roles per diagram)
         if len(semantic_fills) > 3:
             warnings.append(
-                f"Detected {len(semantic_fills)} semantic fill colors ({sorted(semantic_fills)}); recommended cap per diagram is 3 (specimen sheets intentionally show all roles)."
+                f"Detected {len(semantic_fills)} semantic fill roles/colors ({sorted(semantic_fills)}); recommended cap per diagram is 3 (specimen sheets intentionally show all roles)."
             )
 
     return errors, warnings, viewbox
