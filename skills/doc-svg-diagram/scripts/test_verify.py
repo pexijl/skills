@@ -26,9 +26,23 @@ NEG_SVG = """<?xml version="1.0" encoding="UTF-8"?>
   <line x1="20" y1="100" x2="155" y2="100" stroke="#1A1A1A" stroke-width="1.5" marker-end="url(#m)" />
   <path d="M 20,100 C 120,20 280,180 380,100" fill="none" stroke="#B42318" stroke-width="1.5" marker-end="url(#m)" />
   <path d="M 20,90 C 60,40 100,40 140,90 S 260,140 360,90" fill="none" stroke="#534AB7" stroke-width="1.5" marker-end="url(#m)" />
+  <path d="M 20,110 Q 100,40 160,110 T 360,110" fill="none" stroke="#0F6E56" stroke-width="1.5" marker-end="url(#m)" />
   <g transform="translate(300, 10)"><g transform="translate(80, 0)"><rect x="0" y="0" width="60" height="30" rx="4" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="1" /></g></g>
   <path d="M 10,10 L 450,10" fill="none" stroke="#1A1A1A" stroke-width="1" />
   <ellipse cx="395" cy="100" rx="20" ry="10" fill="#EFEFEF" stroke="#5E5E5E" stroke-width="1" />
+</svg>
+"""
+
+VALID_CONN_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" width="360" height="120">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1A1A1A" />
+    </marker>
+  </defs>
+  <rect x="20" y="30" width="100" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1" />
+  <rect x="240" y="30" width="100" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1" />
+  <line x1="120" y1="58" x2="238" y2="58" stroke="#1A1A1A" stroke-width="1.5" marker-end="url(#arr)" />
 </svg>
 """
 
@@ -79,6 +93,7 @@ def main() -> int:
             ("diagonal line crossing", "Connector <line> (20,20)->(360,160) crosses interior" in joined_w),
             ("bezier C path crossing", "Connector <path> (20,100)->(380,100) crosses interior" in joined_w),
             ("smooth bezier S path crossing", "Connector <path> (20,90)->(360,90) crosses interior" in joined_w),
+            ("quadratic Q/T path crossing", "Connector <path> (20,110)->(360,110) crosses interior" in joined_w),
             ("nested translate OOB error", "<rect x=380.0 y=10.0 w=60.0 h=30.0> extends outside viewBox" in joined_e),
             ("node-node overlap", "Node rects overlap" in joined_w),
             ("connector-text collision", "crosses text 'CollisionText'" in joined_w),
@@ -105,6 +120,15 @@ def main() -> int:
             print("PASS: monospace/non-technical warns")
         else:
             failures.append(f"FAILED monospace/non-technical: warnings={w_warn}")
+
+        # 5. Valid node-to-node connector must produce zero errors/warnings
+        vc = Path(tmp) / "valid_conn.svg"
+        vc.write_text(VALID_CONN_SVG, encoding="utf-8")
+        e_vc, w_vc, _ = verify_svg.validate_svg(vc)
+        if not e_vc and not w_vc:
+            print("PASS: valid/normal node connector has zero false positives")
+        else:
+            failures.append(f"FAILED valid/normal connector: errors={e_vc}, warnings={w_vc}")
 
     if failures:
         print("\nFAILURES:")

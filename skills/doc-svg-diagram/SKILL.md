@@ -58,7 +58,7 @@ Generate a self-contained, standards-compliant SVG 1.1 file and save it to the t
 
 - **Soft semantic palette**: Keep backgrounds crisp white (`#FFFFFF`) or charcoal (`#1E1E1E` dark), and assign Mint / Iris / Amber / Coral / Neutral tints purposefully by category (pair with a compact `legend-swatch` key when 2+ categories appear).
 - **Crisp hairline craft**: Use `0.5px` strokes (`0.75px` in dark mode) for cards and nodes, `1px` dashed (`5 4`) for containers, `1.5px`–`1.75px` for connectors (`#arrow` / `#arrow-primary` / `#arrow-alert` with `6px` `Q` rounded elbows), and `0.5px` dashed (`4 3`) for callout leader lines.
-- **Unified typography**: Use the single offline sans-serif stack from `references/design-system.md` across all Chinese and English text. Do not mix monospace fonts into the diagram.
+- **Unified typography**: Use the single offline sans-serif stack from `references/design-system.md` across all Chinese and English text (`monospace` is allowed only for whitelisted technical literals such as IP/port, `0x` offsets, CLI flags, and API paths).
 - **Standalone canvas**: Always draw the outer rounded canvas (`rx="8"`) so the SVG remains legible in both light and dark local Markdown themes (omit only if the user explicitly requests a transparent background).
 - **Editable metadata comment**: Add a brief top XML comment summarizing nodes, edges, categories, and theme so future edits do not require reverse-engineering coordinates.
 
