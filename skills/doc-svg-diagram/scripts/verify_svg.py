@@ -89,30 +89,182 @@ def estimate_text_width(text: str, font_size: float) -> float:
     return width
 
 
+PATH_TOKEN_RE = re.compile(r"[MmLlHhVvQqCcAaZz]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
+POINTS_NUM_RE = re.compile(r"[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?")
+
+
+def iter_visible(root: ET.Element):
+    """Yield elements excluding <defs> and <style> subtrees."""
+    stack = [root]
+    while stack:
+        el = stack.pop()
+        tag = local_tag(el.tag)
+        if tag in ("defs", "style", "title", "desc"):
+            continue
+        yield el
+        children = list(el)
+        for child in reversed(children):
+            stack.append(child)
+
+
+def parse_points_attr(points_raw: str | None) -> list[tuple[float, float]]:
+    if not points_raw:
+        return []
+    nums = [float(n) for n in POINTS_NUM_RE.findall(points_raw)]
+    return [(nums[i], nums[i + 1]) for i in range(0, len(nums) - 1, 2)]
+
+
+def parse_path_segments(d: str) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Parse SVG path d attribute into line segments (sampling Q and C curves)."""
+    tokens = PATH_TOKEN_RE.findall(d or "")
+    segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    i = 0
+    cmd = ""
+    cx, cy = 0.0, 0.0
+    sx, sy = 0.0, 0.0
+
+    def next_f() -> float:
+        nonlocal i
+        val = float(tokens[i])
+        i += 1
+        return val
+
+    def has_num() -> bool:
+        return i < len(tokens) and not tokens[i].isalpha()
+
+    while i < len(tokens):
+        if tokens[i].isalpha():
+            cmd = tokens[i]
+            i += 1
+        if cmd in ("M", "m"):
+            first = True
+            while has_num():
+                nx, ny = next_f(), next_f()
+                if cmd == "m":
+                    nx, ny = cx + nx, cy + ny
+                if first:
+                    sx, sy = nx, ny
+                    first = False
+                else:
+                    segs.append(((cx, cy), (nx, ny)))
+                cx, cy = nx, ny
+            cmd = "L" if cmd == "M" else "l"
+        elif cmd in ("L", "l"):
+            while has_num():
+                nx, ny = next_f(), next_f()
+                if cmd == "l":
+                    nx, ny = cx + nx, cy + ny
+                segs.append(((cx, cy), (nx, ny)))
+                cx, cy = nx, ny
+        elif cmd in ("H", "h"):
+            while has_num():
+                nx = next_f()
+                if cmd == "h":
+                    nx += cx
+                segs.append(((cx, cy), (nx, cy)))
+                cx = nx
+        elif cmd in ("V", "v"):
+            while has_num():
+                ny = next_f()
+                if cmd == "v":
+                    ny += cy
+                segs.append(((cx, cy), (cx, ny)))
+                cy = ny
+        elif cmd in ("Q", "q"):
+            while has_num():
+                x1, y1, x2, y2 = next_f(), next_f(), next_f(), next_f()
+                if cmd == "q":
+                    x1, y1, x2, y2 = cx + x1, cy + y1, cx + x2, cy + y2
+                prev = (cx, cy)
+                for step in range(1, 11):
+                    t = step / 10.0
+                    mt = 1.0 - t
+                    px = mt * mt * cx + 2 * mt * t * x1 + t * t * x2
+                    py = mt * mt * cy + 2 * mt * t * y1 + t * t * y2
+                    segs.append((prev, (px, py)))
+                    prev = (px, py)
+                cx, cy = x2, y2
+        elif cmd in ("C", "c"):
+            while has_num():
+                x1, y1, x2, y2, x3, y3 = next_f(), next_f(), next_f(), next_f(), next_f(), next_f()
+                if cmd == "c":
+                    x1, y1 = cx + x1, cy + y1
+                    x2, y2 = cx + x2, cy + y2
+                    x3, y3 = cx + x3, cy + y3
+                prev = (cx, cy)
+                for step in range(1, 15):
+                    t = step / 14.0
+                    mt = 1.0 - t
+                    px = mt**3 * cx + 3 * mt**2 * t * x1 + 3 * mt * t**2 * x2 + t**3 * x3
+                    py = mt**3 * cy + 3 * mt**2 * t * y1 + 3 * mt * t**2 * y2 + t**3 * y3
+                    segs.append((prev, (px, py)))
+                    prev = (px, py)
+                cx, cy = x3, y3
+        elif cmd in ("A", "a"):
+            while has_num() and i + 6 < len(tokens):
+                _rx, _ry, _rot, _large, _sweep, nx, ny = (
+                    next_f(), next_f(), next_f(), next_f(), next_f(), next_f(), next_f()
+                )
+                if cmd == "a":
+                    nx, ny = cx + nx, cy + ny
+                segs.append(((cx, cy), (nx, ny)))
+                cx, cy = nx, ny
+        elif cmd in ("Z", "z"):
+            if abs(cx - sx) > 0.01 or abs(cy - sy) > 0.01:
+                segs.append(((cx, cy), (sx, sy)))
+            cx, cy = sx, sy
+            cmd = ""
+        else:
+            i += 1
+    return segs
+
+
 def segment_intersects_rect_interior(
     x1: float, y1: float, x2: float, y2: float, rx: float, ry: float, rw: float, rh: float
 ) -> bool:
-    """Return True if a horizontal or vertical segment passes strictly through rect interior."""
+    """Liang-Barsky check: True if any segment (H/V/diagonal/curve) crosses strictly inside rect."""
     pad = 2.0
     ix1, iy1, ix2, iy2 = rx + pad, ry + pad, rx + rw - pad, ry + rh - pad
     if ix1 >= ix2 or iy1 >= iy2:
         return False
-    # Skip segments whose endpoints lie inside or on the border of the rect
-    def in_or_on(px: float, py: float) -> bool:
-        return (rx - 2.0) <= px <= (rx + rw + 2.0) and (ry - 2.0) <= py <= (ry + rh + 2.0)
 
-    if in_or_on(x1, y1) or in_or_on(x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x1 - ix1), (dx, ix2 - x1), (-dy, y1 - iy1), (dy, iy2 - y1)):
+        if abs(p) < 1e-9:
+            if q < 0:
+                return False
+        else:
+            r = q / p
+            if p < 0:
+                if r > t1:
+                    return False
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return False
+                if r < t1:
+                    t1 = r
+    return t0 < t1 and (t1 - t0) > 1e-3
+
+
+def rects_overlap_significantly(
+    a: tuple[float, float, float, float], b: tuple[float, float, float, float]
+) -> bool:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    # Ignore intentional nesting (one fully contains the other)
+    if ax <= bx and ay <= by and ax + aw >= bx + bw and ay + ah >= by + bh:
         return False
-
-    if abs(y1 - y2) < 0.5:  # Horizontal
-        if iy1 < y1 < iy2:
-            lo, hi = min(x1, x2), max(x1, x2)
-            return lo < ix1 and hi > ix2
-    elif abs(x1 - x2) < 0.5:  # Vertical
-        if ix1 < x1 < ix2:
-            lo, hi = min(y1, y2), max(y1, y2)
-            return lo < iy1 and hi > iy2
-    return False
+    if bx <= ax and by <= ay and bx + bw >= ax + aw and by + bh >= ay + ah:
+        return False
+    # Ignore replica stack backplates (same size, small diagonal offset)
+    if abs(aw - bw) <= 2 and abs(ah - bh) <= 2 and abs(ax - bx) <= 10 and abs(ay - by) <= 10:
+        return False
+    ox = min(ax + aw, bx + bw) - max(ax, bx)
+    oy = min(ay + ah, by + bh) - max(ay, by)
+    return ox > 3.0 and oy > 3.0
 
 
 def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, float, float, float] | None]:
@@ -181,12 +333,16 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
             )
             break
 
-    # 4. Bounds check, text-width check, font-size tier check, semantic color count, arrow-node crossing
+    # 4. Bounds check, text-width check, font-size tier check, semantic color count, path/arrow-node & node-node checks
     rects: list[tuple[float, float, float, float]] = []
     node_rects: list[tuple[float, float, float, float]] = []
     font_sizes: set[float] = set()
     semantic_fills: set[str] = set()
-    connector_lines: list[tuple[float, float, float, float]] = []
+    # Store list of polylines (list of segments) so endpoints of the whole connector can be checked cleanly
+    connectors: list[tuple[str, list[tuple[tuple[float, float], tuple[float, float]]]]] = []
+    # Store un-knocked-out text boxes for arrow-text collision detection
+    text_boxes: list[tuple[str, float, float, float, float]] = []
+    knockout_rects: list[tuple[float, float, float, float]] = []
 
     if viewbox:
         vx, vy, vw, vh = viewbox
@@ -194,9 +350,10 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
         max_x, max_y = vx + vw + tol, vy + vh + tol
         min_x, min_y = vx - tol, vy - tol
 
-        for el in root.iter():
+        for el in iter_visible(root):
             tag = local_tag(el.tag)
             fill = el.attrib.get("fill")
+            sw = (parse_float(el.attrib.get("stroke-width")) or 0.0) / 2.0
             if tag in ("rect", "circle", "ellipse", "polygon") and is_saturated_hex(fill):
                 semantic_fills.add(fill.upper())  # type: ignore[union-attr]
 
@@ -213,7 +370,9 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                         is_card = (fill or "").lower() != "none" and has_stroke and not is_dashed and w < vw * 0.8 and h < vh * 0.8
                         if is_card:
                             node_rects.append((x, y, w, h))
-                    if x < min_x or y < min_y or (x + w) > max_x or (y + h) > max_y:
+                        elif not has_stroke and (fill or "").lower() != "none" and w < vw * 0.5 and h <= 30:
+                            knockout_rects.append((x, y, w, h))
+                    if (x - sw) < min_x or (y - sw) < min_y or (x + w + sw) > max_x or (y + h + sw) > max_y:
                         errors.append(
                             f"<rect x={x} y={y} w={w} h={h}> extends outside viewBox ({vx}, {vy}, {vw}, {vh})."
                         )
@@ -222,16 +381,47 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 cy = parse_float(el.attrib.get("cy"))
                 r = parse_float(el.attrib.get("r"))
                 if cx is not None and cy is not None and r is not None:
-                    if (cx - r) < min_x or (cy - r) < min_y or (cx + r) > max_x or (cy + r) > max_y:
+                    if (cx - r - sw) < min_x or (cy - r - sw) < min_y or (cx + r + sw) > max_x or (cy + r + sw) > max_y:
                         errors.append(f"<circle cx={cx} cy={cy} r={r}> extends outside viewBox.")
+            elif tag == "ellipse":
+                cx = parse_float(el.attrib.get("cx"))
+                cy = parse_float(el.attrib.get("cy"))
+                rx_e = parse_float(el.attrib.get("rx"))
+                ry_e = parse_float(el.attrib.get("ry"))
+                if None not in (cx, cy, rx_e, ry_e):
+                    if (cx - rx_e - sw) < min_x or (cy - ry_e - sw) < min_y or (cx + rx_e + sw) > max_x or (cy + ry_e + sw) > max_y:  # type: ignore[operator]
+                        errors.append(f"<ellipse cx={cx} cy={cy} rx={rx_e} ry={ry_e}> extends outside viewBox.")
+            elif tag in ("polygon", "polyline"):
+                pts = parse_points_attr(el.attrib.get("points"))
+                if pts:
+                    for px, py in pts:
+                        if (px - sw) < min_x or (py - sw) < min_y or (px + sw) > max_x or (py + sw) > max_y:
+                            errors.append(f"<{tag}> vertex ({px:.1f}, {py:.1f}) extends outside viewBox.")
+                            break
+                    if tag == "polyline" and (el.attrib.get("marker-end") or el.attrib.get("marker-start")):
+                        segs = [(pts[k], pts[k + 1]) for k in range(len(pts) - 1)]
+                        if segs:
+                            connectors.append(("polyline", segs))
+            elif tag == "path":
+                d = el.attrib.get("d", "")
+                segs = parse_path_segments(d)
+                if segs:
+                    for (ax, ay), (bx, by) in segs:
+                        if (min(ax, bx) - sw) < min_x or (min(ay, by) - sw) < min_y or (max(ax, bx) + sw) > max_x or (max(ay, by) + sw) > max_y:
+                            errors.append(f"<path> point extends outside viewBox ({vx}, {vy}, {vw}, {vh}).")
+                            break
+                    if el.attrib.get("marker-end") or el.attrib.get("marker-start"):
+                        connectors.append(("path", segs))
             elif tag == "line":
-                if el.attrib.get("marker-end") or el.attrib.get("marker-start"):
-                    x1 = parse_float(el.attrib.get("x1"))
-                    y1 = parse_float(el.attrib.get("y1"))
-                    x2 = parse_float(el.attrib.get("x2"))
-                    y2 = parse_float(el.attrib.get("y2"))
-                    if None not in (x1, y1, x2, y2):
-                        connector_lines.append((x1, y1, x2, y2))  # type: ignore[arg-type]
+                x1 = parse_float(el.attrib.get("x1"))
+                y1 = parse_float(el.attrib.get("y1"))
+                x2 = parse_float(el.attrib.get("x2"))
+                y2 = parse_float(el.attrib.get("y2"))
+                if None not in (x1, y1, x2, y2):
+                    if (min(x1, x2) - sw) < min_x or (min(y1, y2) - sw) < min_y or (max(x1, x2) + sw) > max_x or (max(y1, y2) + sw) > max_y:  # type: ignore[type-var]
+                        errors.append(f"<line ({x1},{y1})->({x2},{y2})> extends outside viewBox.")
+                    if el.attrib.get("marker-end") or el.attrib.get("marker-start"):
+                        connectors.append(("line", [((x1, y1), (x2, y2))]))  # type: ignore[list-item]
             elif tag == "text":
                 tx = parse_float(el.attrib.get("x"))
                 ty = parse_float(el.attrib.get("y"))
@@ -239,12 +429,26 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                 font_sizes.add(round(fs, 1))
                 content = "".join(el.itertext()).strip()
                 if tx is not None and ty is not None:
-                    if tx < min_x or ty < min_y or tx > max_x or ty > max_y:
+                    est_w = estimate_text_width(content, fs) if content else 0.0
+                    anchor = (el.attrib.get("text-anchor") or "start").strip().lower()
+                    if anchor == "middle":
+                        lx, rx_t = tx - est_w / 2.0, tx + est_w / 2.0
+                    elif anchor == "end":
+                        lx, rx_t = tx - est_w, tx
+                    else:
+                        lx, rx_t = tx, tx + est_w
+                    if tx < min_x or ty < min_y or tx > max_x or ty > max_y or lx < (vx - 6.0) or rx_t > (vx + vw + 6.0):
                         errors.append(
-                            f"<text x={tx} y={ty}> ('{content[:20]}') anchor is outside viewBox."
+                            f"<text x={tx} y={ty}> ('{content[:20]}') extends outside viewBox."
                         )
                     if content:
-                        est_w = estimate_text_width(content, fs)
+                        # Record text bounding box for connector-text collision check (skip intentional knockout labels)
+                        in_knockout = any(
+                            kx - 2 <= lx and rx_t <= kx + kw + 2 and ky - 2 <= ty <= ky + kh + 2
+                            for (kx, ky, kw, kh) in knockout_rects
+                        )
+                        if not in_knockout:
+                            text_boxes.append((content[:24], lx, ty - fs * 0.6, max(1.0, rx_t - lx), fs * 1.2))
                         candidates = [
                             (rx, ry, rw, rh)
                             for (rx, ry, rw, rh) in rects
@@ -257,15 +461,41 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                                     f"Text '{content[:24]}' (est. {est_w:.0f}px) may crowd or overflow enclosing rect (w={rw:.0f}px)."
                                 )
 
-        # 5. Arrow crossing unrelated node check (ignore enclosing gallery/container cards)
-        for (x1, y1, x2, y2) in connector_lines:
+        # 5. Connector crossing unrelated node check (supports line, polyline, path elbows & Bezier curves)
+        for kind, segs in connectors:
+            xs = [p[0] for seg in segs for p in seg]
+            ys = [p[1] for seg in segs for p in seg]
+            start_pt, end_pt = segs[0][0], segs[-1][1]
             for (rx, ry, rw, rh) in node_rects:
-                # Ignore rects that fully enclose the whole arrow (e.g., specimen gallery tiles)
-                if rx <= min(x1, x2) and max(x1, x2) <= rx + rw and ry <= min(y1, y2) and max(y1, y2) <= ry + rh:
+                # Ignore rects that fully enclose the whole connector (e.g., gallery tiles)
+                if rx <= min(xs) and max(xs) <= rx + rw and ry <= min(ys) and max(ys) <= ry + rh:
                     continue
-                if segment_intersects_rect_interior(x1, y1, x2, y2, rx, ry, rw, rh):
+                # Ignore rects where connector intentionally starts or ends on border/interior
+                def near_rect(pt: tuple[float, float]) -> bool:
+                    return (rx - 4.0) <= pt[0] <= (rx + rw + 4.0) and (ry - 4.0) <= pt[1] <= (ry + rh + 4.0)
+                if near_rect(start_pt) or near_rect(end_pt):
+                    continue
+                if any(segment_intersects_rect_interior(a[0], a[1], b[0], b[1], rx, ry, rw, rh) for a, b in segs):
                     warnings.append(
-                        f"Connector line ({x1:.0f},{y1:.0f})->({x2:.0f},{y2:.0f}) crosses interior of rect ({rx:.0f},{ry:.0f},{rw:.0f}x{rh:.0f})."
+                        f"Connector <{kind}> ({start_pt[0]:.0f},{start_pt[1]:.0f})->({end_pt[0]:.0f},{end_pt[1]:.0f}) crosses interior of rect ({rx:.0f},{ry:.0f},{rw:.0f}x{rh:.0f})."
+                    )
+
+        # 5b. Node-node overlap check
+        for i_a in range(len(node_rects)):
+            for i_b in range(i_a + 1, len(node_rects)):
+                if rects_overlap_significantly(node_rects[i_a], node_rects[i_b]):
+                    a, b = node_rects[i_a], node_rects[i_b]
+                    warnings.append(
+                        f"Node rects overlap: ({a[0]:.0f},{a[1]:.0f},{a[2]:.0f}x{a[3]:.0f}) vs ({b[0]:.0f},{b[1]:.0f},{b[2]:.0f}x{b[3]:.0f})."
+                    )
+
+        # 5c. Connector-text collision check (ignores labels placed on knockout rects)
+        for kind, segs in connectors:
+            start_pt, end_pt = segs[0][0], segs[-1][1]
+            for label, tx1, ty1, tw, th in text_boxes:
+                if any(segment_intersects_rect_interior(a[0], a[1], b[0], b[1], tx1, ty1, tw, th) for a, b in segs):
+                    warnings.append(
+                        f"Connector <{kind}> ({start_pt[0]:.0f},{start_pt[1]:.0f})->({end_pt[0]:.0f},{end_pt[1]:.0f}) crosses text '{label}'."
                     )
 
         # 6. Font-size tier check (<= 2 tiers)
@@ -459,10 +689,78 @@ def check_tokens(themes_path: Path | None = None) -> tuple[list[str], list[str]]
     return errors, report
 
 
+def measure_text_with_browser(svg_path: Path, viewbox: tuple[float, float, float, float] | None) -> tuple[list[str], list[str]]:
+    """Use headless Edge/Chrome SVG getBBox() to detect real font-rendered text overflow."""
+    browser = find_browser_executable()
+    if not browser:
+        return [], ["No local browser found for --measure-text; fell back to heuristic estimation."]
+    w = int(math.ceil(viewbox[2])) if viewbox else 680
+    h = int(math.ceil(viewbox[3])) if viewbox else 360
+    vx = viewbox[0] if viewbox else 0.0
+    vy = viewbox[1] if viewbox else 0.0
+    vw = viewbox[2] if viewbox else float(w)
+    vh = viewbox[3] if viewbox else float(h)
+    svg_text = svg_path.read_text(encoding="utf-8")
+    html_content = (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>html,body{{margin:0;padding:0;}}svg{{display:block;width:{w}px;height:{h}px;}}</style>"
+        f"</head><body>{svg_text}"
+        "<script>"
+        "const out = [];"
+        "const svg = document.querySelector('svg');"
+        "if (svg) {"
+        "  const rects = [...svg.querySelectorAll('rect')].map(r => {"
+        "    const b = r.getBBox();"
+        "    return {x:b.x, y:b.y, w:b.width, h:b.height, stroke:r.getAttribute('stroke') || 'none'};"
+        "  }).filter(r => r.w >= 24 && r.h >= 18);"
+        "  svg.querySelectorAll('text').forEach(t => {"
+        "    const b = t.getBBox();"
+        "    const txt = (t.textContent || '').trim();"
+        "    if (!txt) return;"
+        "    const cx = b.x + b.width/2, cy = b.y + b.height/2;"
+        f"    const vbOob = (b.x < {vx - 4}) || (b.y < {vy - 4}) || (b.x + b.width > {vx + vw + 4}) || (b.y + b.height > {vy + vh + 4});"
+        "    const cands = rects.filter(r => r.w < " + str(vw * 0.85) + " && r.x <= cx && cx <= r.x + r.w && r.y <= cy && cy <= r.y + r.h);"
+        "    let crowd = false, rw = 0;"
+        "    if (cands.length) { cands.sort((a,b)=>a.w*a.h-b.w*b.h); const c = cands[0]; rw = c.w; if (b.width > c.w - 4) crowd = true; }"
+        "    if (vbOob || crowd) out.push({text: txt.slice(0,24), w: Math.round(b.width), rw: Math.round(rw), vbOob, crowd});"
+        "  });"
+        "}"
+        "const pre = document.createElement('pre'); pre.id = '__doc_svg_metrics'; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);"
+        "</script></body></html>"
+    )
+    tmp_html = Path(tempfile.gettempdir()) / f"doc_svg_measure_{os.getpid()}.html"
+    errors: list[str] = []
+    warnings: list[str] = []
+    try:
+        tmp_html.write_text(html_content, encoding="utf-8")
+        file_url = tmp_html.resolve().as_uri()
+        cmd = [browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--dump-dom", file_url]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        m = re.search(r'<pre id="__doc_svg_metrics">(.*?)</pre>', proc.stdout, re.DOTALL)
+        if m:
+            raw_json = m.group(1).replace("&quot;", '"').replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+            items = json.loads(raw_json)
+            for it in items:
+                if it.get("vbOob"):
+                    errors.append(f"[getBBox] Text '{it['text']}' (w={it['w']}px) extends outside viewBox.")
+                elif it.get("crowd"):
+                    warnings.append(f"[getBBox] Text '{it['text']}' (w={it['w']}px) overflows or tightly crowds rect (w={it['rw']}px).")
+    except Exception as exc:
+        warnings.append(f"getBBox measurement skipped: {exc}")
+    finally:
+        if tmp_html.exists():
+            try:
+                tmp_html.unlink()
+            except OSError:
+                pass
+    return errors, warnings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Static validator and 2x PNG renderer for doc-svg-diagram.")
     parser.add_argument("svg", nargs="?", help="Path to the SVG file to verify.")
     parser.add_argument("--no-render", action="store_true", help="Run static checks only without rendering PNG.")
+    parser.add_argument("--measure-text", action="store_true", help="Run headless browser getBBox() text measurement check.")
     parser.add_argument("--strict", action="store_true", help="Treat warnings as errors and exit non-zero.")
     parser.add_argument("--check-tokens", action="store_true", help="Check WCAG 2.1 contrast for all 30 role/emphasis/theme combos in themes.json.")
     parser.add_argument("--out", help="Optional output path for rendered PNG (defaults to temp directory).")
@@ -497,6 +795,10 @@ def main() -> int:
 
     svg_path = Path(args.svg).resolve()
     errors, warnings, viewbox = validate_svg(svg_path)
+    if args.measure_text and not errors:
+        m_err, m_warn = measure_text_with_browser(svg_path, viewbox)
+        errors.extend(m_err)
+        warnings.extend(m_warn)
 
     for err in errors:
         print(f"ERROR: {err}")

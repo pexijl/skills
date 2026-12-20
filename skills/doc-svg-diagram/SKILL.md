@@ -29,17 +29,18 @@ To support additional styles in the future, add new preset files under `referenc
 
 ## Workflow
 
-### Step 1: Output a 5-Line Composition Draft First
+### Step 1: Output a 5-Line Composition Draft (When Complex)
 
-Before writing any SVG code, read the user's request or referenced note/code, distill the essential structure (trim noise to 5–8 core elements), and present a concise composition draft of **at most 5 lines**:
+Before writing SVG code, read the user's request or referenced note/code and distill the essential structure (trim noise to 5–8 core elements):
+
+- **Skip waiting for simple diagrams**: If the diagram has ≤ 5 nodes, follows a single unambiguous archetype, or the user asks to generate immediately, proceed straight to Step 2.
+- **Draft & confirm for complex diagrams**: For multi-layer architectures, dense comparisons, or ambiguous requirements, output a concise **≤ 5-line** composition draft first and wait for confirmation:
 
 - **图型 (Archetype)**: Chosen archetype from `references/archetypes.md`.
 - **主题 (Theme)**: `light` (default) or `dark`, plus semantic roles (`primary` / `data` / `decision` / `danger` / `neutral`, max 3 active roles per diagram).
 - **核心节点 (Nodes)**: Grouped list of key components and containers.
 - **视觉重点 (Focal Point)**: The primary component, step badge, or critical path highlighted with Amber/Mint contrast.
 - **落盘路径 (Output)**: Target `.svg` path (default `./assets/<slug>.svg`).
-
-Wait for the user's quick confirmation (or edits) before generating the SVG, unless the user explicitly asks to skip the draft and generate immediately.
 
 ### Step 2: Load Design Rules, Primitives, and Archetype Recipe
 
@@ -74,8 +75,9 @@ python3 scripts/verify_svg.py <path/to/diagram.svg>
    - Connector hygiene: No lines or arrowheads crossing text labels or unrelated cards.
    - Visual balance: Even outer margins, crisp alignment, clear hierarchy.
    - Theme contrast: In `dark` mode, canvas, cards, and semantic tints remain distinctly separated.
-3. **Iterate at most 2 rounds**: If visual defects appear, adjust coordinates or text width in the SVG and re-run `verify_svg.py`. Cap visual refinement at 2 rounds to avoid token waste.
-4. **Clean up temporary PNG**: Remove the temporary PNG once verification passes (pass `--cleanup <png_path>` or delete it directly) so only the clean `.svg` remains.
+3. **Exit on verification pass**: Stop refining as soon as static checks show `errors=0` and the PNG passes all 4 visual checks (cap at 3 rounds as a safety guard against infinite loops).
+4. **Controlled archetype exceptions**: When justified (e.g., IP/port/memory literals needing `monospace`, security/matrix figures needing > 3 semantic fills, or dense specs needing a 3rd label size), document the exception briefly in the top XML comment instead of forcing awkward layout compromises.
+5. **Clean up temporary PNG**: Remove the temporary PNG once verification passes (pass `--cleanup <png_path>` or delete it directly) so only the clean `.svg` remains.
 
 ### Step 5: Deliver Output and Markdown Embed
 
