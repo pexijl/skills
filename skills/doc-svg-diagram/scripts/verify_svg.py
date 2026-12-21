@@ -100,6 +100,10 @@ TRANSLATE_RE = re.compile(r"translate\(\s*([-+]?\d*\.?\d+)(?:[\s,]+([-+]?\d*\.?\
 TECH_LITERAL_RE = re.compile(
     r"^(?:\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?|0x[0-9a-fA-F]+|--?[a-zA-Z0-9_-]+|/[a-zA-Z0-9._:/-]+)$"
 )
+INTERNAL_LEAK_RE = re.compile(
+    r"(doc-svg-diagram|预览版|[（(]\s*(?:primary|data|decision|danger|neutral)\s*[)）])",
+    re.IGNORECASE,
+)
 
 
 def _parse_translate(transform: str | None) -> tuple[float, float]:
@@ -555,12 +559,28 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                             f"<text x={tx} y={ty}> ('{content[:20]}') extends outside viewBox."
                         )
                     if content:
+                        # Internal token/debug text leak warning (reader-facing text only)
+                        leak_match = INTERNAL_LEAK_RE.search(content)
+                        if leak_match:
+                            warnings.append(
+                                f"Internal jargon leaked in <text> ('{leak_match.group(0)}' in '{content[:28]}'); keep rendered labels reader-facing."
+                            )
                         # Record text bounding box for connector-text collision check (skip intentional knockout labels)
-                        in_knockout = any(
-                            kx - 2 <= lx and rx_t <= kx + kw + 2 and ky - 2 <= ty <= ky + kh + 2
-                            for (kx, ky, kw, kh) in knockout_rects
+                        matching_knockout = next(
+                            (
+                                (kx, ky, kw, kh)
+                                for (kx, ky, kw, kh) in knockout_rects
+                                if kx - 2 <= lx and rx_t <= kx + kw + 2 and ky - 2 <= ty <= ky + kh + 2
+                            ),
+                            None,
                         )
-                        if not in_knockout:
+                        if matching_knockout is not None:
+                            _, _, kw, kh = matching_knockout
+                            if kh <= 26 and kw > est_w + 36.0 and kw > 64.0:
+                                warnings.append(
+                                    f"Knockout <rect> (w={kw:.0f}px) is overly wide for label '{content[:24]}' (est. {est_w:.0f}px); tighten padding to est+12..16px."
+                                )
+                        else:
                             text_boxes.append((content[:24], lx, ty - fs * 0.6, max(1.0, rx_t - lx), fs * 1.2))
                         candidates = [
                             (rx, ry, rw, rh)
@@ -611,10 +631,11 @@ def validate_svg(svg_path: Path) -> tuple[list[str], list[str], tuple[float, flo
                         f"Connector <{kind}> ({start_pt[0]:.0f},{start_pt[1]:.0f})->({end_pt[0]:.0f},{end_pt[1]:.0f}) crosses text '{label}'."
                     )
 
-        # 6. Font-size tier check (<= 2 tiers)
-        if len(font_sizes) > 2:
+        # 6. Font-size tier check (2 standard tiers 14/12 + optional controlled 10px micro)
+        non_micro_sizes = {s for s in font_sizes if s != 10.0}
+        if len(non_micro_sizes) > 2:
             warnings.append(
-                f"Detected {len(font_sizes)} distinct font sizes ({sorted(font_sizes)}); recommended cap is 2 tiers (14px / 12px)."
+                f"Detected {len(font_sizes)} distinct font sizes ({sorted(font_sizes)}); recommended cap is 2 tiers (14px / 12px) plus optional 10px micro eyebrow."
             )
 
         # 7. Semantic role cap check (<= 3 distinct semantic roles per diagram)

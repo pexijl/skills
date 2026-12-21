@@ -87,6 +87,24 @@ POLYGON_CROSS_SVG = """<?xml version="1.0" encoding="UTF-8"?>
 </svg>
 """
 
+MICRO_AND_LINT_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 140" width="420" height="140">
+  <rect x="20" y="20" width="160" height="80" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5" />
+  <text x="36" y="38" font-size="10" fill="#085041">GATEWAY</text>
+  <text x="100" y="62" font-size="14" text-anchor="middle" fill="#1A1A1A">入口网关</text>
+  <text x="100" y="82" font-size="12" text-anchor="middle" fill="#515151">HTTP / WS</text>
+</svg>
+"""
+
+LEAK_AND_KNOCKOUT_SVG = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120">
+  <text x="20" y="30" font-size="14" fill="#1A1A1A">架构图（doc-svg-diagram 预览版）</text>
+  <text x="20" y="60" font-size="12" fill="#515151">核心枢纽（primary）</text>
+  <rect x="20" y="80" width="180" height="20" fill="#FFFFFF" />
+  <text x="30" y="94" font-size="12" fill="#515151">短标签</text>
+</svg>
+"""
+
 
 def main() -> int:
     failures: list[str] = []
@@ -177,13 +195,33 @@ def main() -> int:
         else:
             failures.append(f"FAILED negative/polygon diamond crossing: warnings={w_pc}")
 
+        # 8. Controlled 10px micro eyebrow + 14/12 tiers allowed with zero warnings
+        mi = Path(tmp) / "micro_ok.svg"
+        mi.write_text(MICRO_AND_LINT_SVG, encoding="utf-8")
+        e_mi, w_mi, _ = verify_svg.validate_svg(mi)
+        if not e_mi and not w_mi:
+            print("PASS: micro/10px eyebrow with 14/12 tiers allowed")
+        else:
+            failures.append(f"FAILED micro/10px eyebrow: errors={e_mi}, warnings={w_mi}")
+
+        # 9. Internal jargon leak & over-wide knockout warnings
+        lk = Path(tmp) / "leak.svg"
+        lk.write_text(LEAK_AND_KNOCKOUT_SVG, encoding="utf-8")
+        _, w_lk, _ = verify_svg.validate_svg(lk)
+        leak_warns = [w for w in w_lk if "Internal jargon leaked" in w]
+        ko_warns = [w for w in w_lk if "Knockout <rect>" in w]
+        if len(leak_warns) == 2 and len(ko_warns) == 1:
+            print("PASS: lint/internal jargon leak and over-wide knockout detected")
+        else:
+            failures.append(f"FAILED lint/leak+knockout: warnings={w_lk}")
+
     # 8. Template & doc consistency checks
     import re
     legacy_tokens = ("{{mint", "{{iris", "{{amber", "{{coral", "{{gray", "#arrow-alert")
     for doc_name in ("primitives-core.md", "primitives-ext.md"):
         doc_text = (ROOT / "references" / doc_name).read_text(encoding="utf-8")
         found_legacy = [tok for tok in legacy_tokens if tok in doc_text]
-        bad_fs = [m for m in re.findall(r'font-size="([^"]+)"', doc_text) if m not in ("14", "12")]
+        bad_fs = [m for m in re.findall(r'font-size="([^"]+)"', doc_text) if m not in ("14", "12", "10")]
         if found_legacy or bad_fs:
             failures.append(f"Doc drift in {doc_name}: legacy={found_legacy}, bad_font_sizes={bad_fs}")
         else:

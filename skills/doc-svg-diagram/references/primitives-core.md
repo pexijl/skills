@@ -34,6 +34,7 @@ All templates use explicit `{{token}}` placeholders instead of CSS variables so 
 | Skeleton | `canvas-frame` | Standalone clean rounded canvas (`rx="8"`) |
 | Node | `node-compact` | Single-line rounded node (`size=S`, `h=44`, `rx="8"`, centered baseline) |
 | Node | `node-dual` | Two-line node (`size=M`, `h=56`, `rx="8"`, title + subtitle) |
+| Node | `node-eyebrow` | Architecture card with optional `10px` top-left role micro-tag (`GATEWAY`, `SPI`) |
 | Node | `node-external` | Dashed pill (`h=44`, `rx="22"`) for external clients / actors / third-party APIs |
 | Node | `node-container` | Dashed grouping container (`rx="8"`, `5 4` dash) + inner label |
 | Node | `node-badge` | Standalone numbered step circle (`r=12`, `neutral` role) |
@@ -91,6 +92,19 @@ Geometry: Standard height `56px`, `rx="8"`, `padX=12`. Title at `y + 20`, subtit
   <rect x="{{x}}" y="{{y}}" width="{{w}}" height="56" rx="8" fill="{{fill}}" stroke="{{stroke}}" stroke-width="{{bw}}" />
   <text x="{{x+w/2}}" y="{{y+20}}" font-size="14" font-weight="500" text-anchor="middle" dominant-baseline="central" fill="{{titleColor}}" stroke="none">{{title}}</text>
   <text x="{{x+w/2}}" y="{{y+39}}" font-size="12" font-weight="400" text-anchor="middle" dominant-baseline="central" fill="{{subColor}}" stroke="none">{{subtitle}}</text>
+</g>
+```
+
+### `node-eyebrow` (Architecture Card with Optional `10px` Role Tag)
+Use on-demand in layered architecture diagrams when scanning component roles (`CALLER`, `CONTROL`, `GATEWAY`, `RESOLVER`, `SPI`) helps readers orient quickly. Height `76px`–`88px`, `rx="8"`, eyebrow pill uses the controlled `10px` micro tier.
+
+```xml
+<g id="{{id}}">
+  <rect x="{{x}}" y="{{y}}" width="{{w}}" height="80" rx="8" fill="{{fill}}" stroke="{{stroke}}" stroke-width="{{bw}}" />
+  <rect x="{{x+12}}" y="{{y+10}}" width="{{tagW}}" height="18" rx="4" fill="{{canvasBg}}" stroke="{{stroke}}" stroke-width="0.5" stroke-opacity="0.5" />
+  <text x="{{x+12+tagW/2}}" y="{{y+19}}" font-size="10" font-weight="500" letter-spacing="0.4" text-anchor="middle" dominant-baseline="central" fill="{{text}}" stroke="none">{{eyebrow}}</text>
+  <text x="{{x+w/2}}" y="{{y+44}}" font-size="14" font-weight="600" text-anchor="middle" dominant-baseline="central" fill="{{inkPrimary}}" stroke="none">{{title}}</text>
+  <text x="{{x+w/2}}" y="{{y+64}}" font-size="12" font-weight="400" text-anchor="middle" dominant-baseline="central" fill="{{inkSecondary}}" stroke="none">{{subtitle}}</text>
 </g>
 ```
 

@@ -21,8 +21,8 @@
       "id": "node",
       "tier": "L0",
       "name": "Node",
-      "subtitle": "含 pill(Metric)/stack",
-      "params": { "title": "string", "subtitle": "string?" },
+      "subtitle": "含 pill(Metric)/stack/eyebrow",
+      "params": { "title": "string", "subtitle": "string?", "eyebrow": "string?" },
       "variants": {
         "shape": ["rect", "pill", "diamond", "cylinder", "queue"],
         "role": ["primary", "data", "decision", "danger", "neutral"],

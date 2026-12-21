@@ -41,14 +41,18 @@ Never overload dashed lines across unrelated meanings:
 - **Timeline ticks**: Use `neutral` strokes/dots, never `decision` amber.
 - **Independent Status Channel**: Never confuse service role with runtime status. `status-pill` always renders as a **neutral capsule (`h=22`, `rx="11"`) + colored dot** (`ok`, `warn`, `error`, `idle`).
 
-## 4. Two-Tier Typography & Text-Fit Rule
+## 4. Two-Tier Typography (+ Controlled `10px` Micro) & Text-Fit Rule
 
-Enforce **exactly 2 font sizes** on `<text>` across every diagram:
+Enforce **2 standard font sizes** (`14px` / `12px`) on `<text>` across every diagram, plus **1 controlled micro tier (`10px`)** reserved strictly for optional uppercase node eyebrow tags (`GATEWAY`, `RESOLVER`, `SPI`):
 
 - **Title tier (`14px`)**: Diagram title, node titles, badge numbers.
 - **Body tier (`12px`)**: Subtitles, edge labels, container captions, callouts, legends, byte offsets.
+- **Micro tier (`10px`, optional)**: Uppercase role eyebrow pill inside architecture cards only (never for body prose or edge labels).
 - **Single font stack**: `'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif`. Exception whitelist: technical literals (IP addresses, ports, memory offsets, CLI flags) may use `monospace` when explicitly requested or needed for alignment.
 - **Vertical centering**: Use `dominant-baseline="central"` inside boxes, pills, circles, and legend rows.
+- **Reader-facing labels only**: Never leak internal skill/token names into rendered text (no `doc-svg-diagram`, `预览版`, or parenthesized role tokens like `（primary）` / `(data)` in titles or legends).
+- **Step labels over bare numbers**: On main flow connectors, prefer concise `序号 + 动作动词` edge labels (e.g. `1. Parse`, `2. Cache`, `3. Route`); use standalone numbered badges (`①`) only in tight spaces with no room for text.
+- **Tight knockout boxes**: Size label knockout `<rect>` tightly to `estTextWidth + 12px`–`16px` (`padX=6`–`8`) so container/edge labels never leave wide blank gaps.
 
 ### Text-Fit Formula (Prevent Overflow)
 
