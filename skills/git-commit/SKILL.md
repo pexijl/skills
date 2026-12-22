@@ -1,27 +1,46 @@
 ---
 name: git-commit
-description: Inspect staged git changes, draft a compliant commit message for user review, and commit only after explicit approval. Use when the user wants to commit staged changes or generate a git commit message.
+description: Inspect working-tree git changes, exclude sensitive and junk untracked files, split unrelated changes into atomic commits at file level when needed, draft compliant commit messages, and commit directly without asking for review. Use when the user wants to commit changes.
 ---
 
-# Git Commit (Staged Only, Review Before Commit)
+# Git Commit (All Changes, Atomic Split, Direct Commit)
 
-Create an accurate, spec-compliant commit from the current Git staging area, with mandatory user review before committing.
+Create accurate, spec-compliant commits directly from all current Git working-tree changes (`staged`, `unstaged`, and `untracked`) without pausing for review.
 
 ## Workflow
 
-### 1. Inspect the Staging Area & Context
-Run:
-- `git diff --cached --stat`
-- `git diff --cached`
+### 1. Inspect Changes & Context
+Start with a global overview:
+- `git status --short`
+- `git diff --stat` and `git diff --cached --stat`
+- `git diff --name-status` and `git diff --cached --name-status`
 - `git log -n 10 --oneline` (to detect existing repo commit conventions)
 - `git branch --show-current` (to check for Issue/PR numbers in the branch name)
 
-**Completion criterion:**
-- If the staging area is empty, stop immediately and inform the user that nothing is staged.
-- Only analyze staged changes; leave unstaged and untracked files untouched.
+Read diffs proportionally to change size:
+- **Small diffs**: read full `git diff` and `git diff --cached`.
+- **Large diffs (many files or large output)**: skip full diffs of lockfiles, generated files, and pure formatting bulk diffs; read representative files or inspect remaining files in batches by directory.
+- **Untracked files**: inspect names, sizes, and contents as needed to judge what they contain.
 
-### 2. Draft the Commit Message
-Base the message strictly on the staged diff.
+**Completion criterion:**
+- If there are no changes in the working tree or staging area, stop immediately and inform the user that nothing has changed.
+
+### 2. Filter & Plan Commit Groups
+Before staging, exclude:
+- **Suspected secrets / sensitive files**: e.g. `.env`, private keys, API keys, tokens, credentials.
+- **Obvious temporary / build / log / oversized untracked files**: e.g. `*.log`, cache/temp files, build artifacts, large binaries.
+
+Record every skipped file and the reason. If any excluded file was already staged, unstage it (`git reset HEAD -- <path>`). If nothing remains after exclusions, stop and report the skipped files without committing.
+
+**Group eligible changes at file level:**
+- If all eligible changes belong to one logical concern (including cohesive bulk changes like a rename or refactor), plan **one commit**.
+- If eligible changes span multiple unrelated logical topics, plan **multiple atomic commits grouped by file**. If a single file touches multiple topics, assign it to the commit matching its primary concern (do not attempt hunk-level patching).
+
+### 3. Draft & Execute Each Commit Directly
+For each planned group in order:
+1. Ensure only that group's files are staged (if splitting multiple groups, unstage other groups first with `git reset` or `git reset HEAD -- <path>`, then `git add` the group's files).
+2. Draft the commit message strictly from that group's staged diff.
+3. Run `git commit` directly (preserving multi-line formatting when a body or footer is present). Do not ask for review or confirmation first.
 
 **Convention priority:**
 1. **Repository convention first**: If `git log` (or repo commit config) shows a clear, consistent format and language, follow it.
@@ -36,17 +55,16 @@ Base the message strictly on the staged diff.
      - If the branch name or user context mentions an Issue/PR number, append a reference (e.g. `Refs #123`).
    - **Plain text**: Output clean text without emoji or AI attribution/co-author trailers (such as `Co-authored-by`).
 
-**Mixed-intent check:**
-- If the staged diff mixes two or more unrelated changes (e.g. a new feature plus an unrelated bug fix), note this to the user and suggest splitting into atomic commits, while still providing a combined draft so the user can choose.
+**If `git commit` fails:**
+- **Format / lint hook errors**: Automatically fix the format/lint issues on the staged files only, re-stage them, and retry `git commit`.
+- **`commitlint` or other non-format/lint errors** (or if auto-fix fails): Stop immediately and report the error output (along with any commits already completed).
+- Never pass `--no-verify` to bypass hooks.
 
-### 3. Present for User Review (Required Gate)
-Display the drafted commit message in a fenced code block (along with any split-commit suggestion if applicable) and ask the user to confirm or request edits.
-
-**Completion criterion:**
-- Wait for explicit user approval before executing `git commit`.
-- If the user requests changes, revise the message and present it again.
-
-### 4. Execute Commit
-After the user approves:
-- Run `git commit` with the exact approved message (preserving multi-line formatting when a body or footer is present).
-- Verify and report the created commit using `git log -1 --oneline`.
+### 4. Report Result
+Verify the created commit(s) with `git log -n <count> --oneline` and report:
+- Each commit's `--oneline` summary and full commit message in a fenced code block.
+- Brief notes below (only when applicable):
+  - Any skipped files (suspected secrets/sensitive files or temporary/build/oversized untracked files) and why they were excluded.
+  - Any file that touched multiple topics and was grouped with its primary concern.
+  - Any `BREAKING CHANGE` included.
+  - Any format/lint issues that were auto-fixed and re-staged before committing.
